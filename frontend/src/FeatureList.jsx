@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import { STATUS_LABEL } from './labels.js';
+import { useFeatures } from './useFeatures.js';
 
 const SORTS = {
   top: { label: 'Mais votados', compare: (a, b) => b.votes - a.votes || new Date(b.createdAt) - new Date(a.createdAt) },
@@ -8,26 +9,9 @@ const SORTS = {
 
 // UC5 / US5: lista pública de pedidos, com botão para votar (ou retirar o voto).
 export default function FeatureList({ api }) {
-  const [items, setItems] = useState(null); // null = a carregar
-  const [error, setError] = useState(false);
+  const { items, setItems, error, reload } = useFeatures(api);
   const [voteError, setVoteError] = useState(false);
   const [sort, setSort] = useState('top');
-
-  const load = useCallback(async () => {
-    setItems(null);
-    setError(false);
-    try {
-      const { status, body } = await api.listFeatures();
-      if (status === 200) setItems(body);
-      else setError(true);
-    } catch {
-      setError(true);
-    }
-  }, [api]);
-
-  useEffect(() => {
-    load();
-  }, [load]);
 
   async function vote(id) {
     setVoteError(false);
@@ -47,7 +31,7 @@ export default function FeatureList({ api }) {
     return (
       <div className="state" role="alert">
         <p>Não foi possível carregar os pedidos.</p>
-        <button type="button" onClick={load}>
+        <button type="button" onClick={reload}>
           Tentar novamente
         </button>
       </div>

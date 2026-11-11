@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import { CATEGORY_LABEL, STATUS_LABEL } from './labels.js';
+import { useFeatures } from './useFeatures.js';
 
 // Sem pontuação (tudo a 0) a lista fica pela data; depois de priorizar, pela pontuação.
 const byPriority = (a, b) => b.priorityScore - a.priorityScore || new Date(b.createdAt) - new Date(a.createdAt);
@@ -7,26 +8,9 @@ const orDash = (value) => value ?? '—';
 
 // UC2 / US1: backlog da Product Owner, com o botão "Sugerir prioridades (IA)".
 export default function ProductBacklog({ api }) {
-  const [items, setItems] = useState(null); // null = a carregar
-  const [error, setError] = useState(false);
+  const { items, setItems, error, reload } = useFeatures(api);
   const [running, setRunning] = useState(false);
   const [notice, setNotice] = useState(null); // { kind: 'ok' | 'info' | 'error', text }
-
-  const load = useCallback(async () => {
-    setItems(null);
-    setError(false);
-    try {
-      const { status, body } = await api.listFeatures();
-      if (status === 200) setItems(body);
-      else setError(true);
-    } catch {
-      setError(true);
-    }
-  }, [api]);
-
-  useEffect(() => {
-    load();
-  }, [load]);
 
   async function prioritize() {
     setRunning(true);
@@ -53,7 +37,7 @@ export default function ProductBacklog({ api }) {
     return (
       <div className="state" role="alert">
         <p>Não foi possível carregar o backlog.</p>
-        <button type="button" onClick={load}>
+        <button type="button" onClick={reload}>
           Tentar novamente
         </button>
       </div>

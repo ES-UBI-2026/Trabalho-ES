@@ -8,12 +8,12 @@ Feature Request & Product Roadmap Management System (Engenharia de Software 2026
 |---|---|---|---|
 | US2 Submeter pedido (UC1) | feito (CA1, CA2, CA3) | feito | sim |
 | US5 Votar (UC5) | feito (CA1, CA2) | feito | sim |
-| US1 Priorizar com IA (UC2) | feito (CA1, CA2) | por fazer | sim |
+| US1 Priorizar com IA (UC2) | feito (CA1, CA2) | feito (CA1, CA2) | sim |
 | US3, US4, US6, US7, US8 | por fazer | por fazer | |
 
 Por fazer dentro das histórias feitas: anexo de ficheiro (US2 CA4), ajuste manual da prioridade (US1 CA3) e login real.
 
-**Testes:** backend 46 a passar sem base de dados e 50 com o PostgreSQL ligado (os 4 de integração só correm com `TEST_DATABASE_URL`); frontend 12 a passar. A API com PostgreSQL foi verificada de ponta a ponta (criar, duplicado, votos, priorização, perfis, e os dados sobrevivem a um reinício).
+**Testes:** backend 46 a passar sem base de dados e 50 com o PostgreSQL ligado (os 4 de integração só correm com `TEST_DATABASE_URL`); frontend 17 a passar. A API com PostgreSQL foi verificada de ponta a ponta (criar, duplicado, votos, priorização, perfis, e os dados sobrevivem a um reinício).
 
 ## Estrutura
 
@@ -25,7 +25,7 @@ backend/            Node + Express, Clean Architecture
   src/http/           rotas, JWT e perfis (RBAC)
   test/               testes (cada critério de aceitação vira um teste)
 frontend/           React + Vite (formulário de submissão e lista com votos)
-docs/               cenários (formato da aula) e diagramas de sequência (Mermaid)
+docs/               cenários (formato da aula), casos de uso, diagramas de sequência (Mermaid) e refactoring
 docker-compose.yml  PostgreSQL de desenvolvimento
 ```
 

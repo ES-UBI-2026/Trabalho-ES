@@ -1,0 +1,74 @@
+@startuml
+left to right direction
+skinparam shadowing false
+skinparam usecase {
+  BackgroundColor #E8F5E9
+  BorderColor #2E7D32
+}
+
+actor "Customer" as CU
+actor "Product Owner" as PO
+actor "Software Developer" as SD
+actor "Scrum Master" as SM
+
+rectangle "RoadFlow" {
+  usecase "Submeter Pedido\nde Funcionalidade" as UC1
+  usecase "Validar Pedido" as V1
+  usecase "Anexar Ficheiro\nou Imagem" as E1a
+  usecase "Avisar de Pedido\nDuplicado" as E1b
+  usecase "Enviar Confirmação\nao Cliente" as E1c
+  usecase "Priorizar Backlog\ncom IA" as UC2
+  usecase "Ajustar Prioridade\nManualmente" as E2
+  usecase "Atribuir Funcionalidade\na uma Equipa" as UC3
+  usecase "Verificar Capacidade\nda Equipa" as V3
+  usecase "Notificar Developer" as E3
+  usecase "Visualizar Dependências\nno Roadmap" as UC4
+  usecase "Filtrar por Sprint" as E4
+  usecase "Votar em\nFuncionalidade" as UC5
+  usecase "Verificar Voto\nExistente" as V5
+  usecase "Remover Voto" as E5
+  usecase "Consultar Métricas\nde Desempenho" as UC6
+  usecase "Filtrar por\nEquipa ou Sprint" as E6a
+  usecase "Exportar Relatório" as E6b
+  usecase "Comentar\nFuncionalidade" as UC7
+  usecase "Mencionar Utilizador" as E7a
+  usecase "Notificar Utilizador\nMencionado" as E7b
+  usecase "Criar e Gerir\nMilestones" as UC8
+  usecase "Associar\nFuncionalidades" as E8
+  note "Todos os casos de uso\nexigem autenticação." as N1
+}
+
+actor "LLM API\n(Secondary Actor)" as LLM
+actor "Email Service\n(Secondary Actor)" as EM
+
+CU -- UC1
+CU -- UC5
+PO -- UC2
+PO -- UC3
+PO -- UC8
+SD -- UC4
+SD -- UC7
+SM -- UC6
+
+UC2 -- LLM
+E1c -- EM
+E3 -- EM
+E7b -- EM
+
+UC1 .> V1 : <<include>>
+UC3 .> V3 : <<include>>
+UC5 .> V5 : <<include>>
+
+UC1 .> E1a : <<extend>>\n[se anexa ficheiro]
+UC1 .> E1b : <<extend>>\n[se o título é semelhante]
+UC1 .> E1c : <<extend>>\n[após registar o pedido]
+UC2 .> E2 : <<extend>>\n[se a PO discorda da sugestão]
+UC3 .> E3 : <<extend>>\n[se há developer associado]
+UC4 .> E4 : <<extend>>\n[se aplica o filtro]
+UC5 .> E5 : <<extend>>\n[se já votou]
+UC6 .> E6a : <<extend>>\n[se aplica filtros]
+UC6 .> E6b : <<extend>>\n[se pede exportação]
+UC7 .> E7a : <<extend>>\n[se o texto contém @]
+E7a .> E7b : <<extend>>\n[após a menção]
+UC8 .> E8 : <<extend>>\n[se arrasta funcionalidades]
+@enduml

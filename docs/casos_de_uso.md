@@ -1,0 +1,118 @@
+# Casos de uso do RoadFlow
+
+Formato dos slides de Engenharia de Software (T07): um **diagrama único do sistema** e uma **descrição tabular** de cada caso de uso (atores, descrição, dados, estímulo, resposta, comentários).
+
+## Diagrama
+
+O código-fonte está em [casos_de_uso.puml](casos_de_uso.puml) (PlantUML). Para gerar a imagem, cola o código em https://www.plantuml.com/plantuml/uml/ e descarrega o PNG como `casos_de_uso_RoadFlow.png`.
+
+Convenções do diagrama:
+- A caixa tem o nome do sistema (**RoadFlow**); os atores ficam fora, os casos de uso dentro.
+- Atores primários à esquerda; sistemas externos (atores secundários: **LLM API** e **Email Service**) à direita.
+- `«include»`: passo obrigatório do caso de uso base. `«extend»`: passo opcional, com a condição entre parênteses retos. A seta do `extend` vai do caso base para o extensor, como nos slides.
+- Todos os casos de uso exigem autenticação (nota no diagrama, em vez de um `include` em cada um).
+
+## Rastreabilidade
+
+| Caso de uso | História | Cenário | Ator principal | Estado no código |
+|---|---|---|---|---|
+| UC1 Submeter Pedido de Funcionalidade | US2 | C2 | Customer | implementado |
+| UC2 Priorizar Backlog com IA | US1 | C1 | Product Owner | backend implementado; ecrã por fazer |
+| UC3 Atribuir Funcionalidade a uma Equipa | US3 | C3 | Product Owner | por fazer |
+| UC4 Visualizar Dependências no Roadmap | US4 | C4 | Software Developer | por fazer |
+| UC5 Votar em Funcionalidade | US5 | C5 | Customer | implementado |
+| UC6 Consultar Métricas de Desempenho | US6 | C6 | Scrum Master | por fazer |
+| UC7 Comentar Funcionalidade | US7 | C7 | Software Developer | por fazer |
+| UC8 Criar e Gerir Milestones | US8 | C8 | Product Owner | por fazer |
+
+O UC1 corresponde à US2 e o UC2 à US1, porque os casos de uso seguem a ordem do fluxo (primeiro o cliente submete, depois a PO prioriza). Do UC3 ao UC8 a numeração coincide com a das histórias.
+
+---
+
+## UC1 — Submeter Pedido de Funcionalidade
+
+| | |
+|---|---|
+| **Atores** | Customer (primário); Email Service (secundário) |
+| **Descrição** | O Customer submete uma ideia, uma melhoria ou um bug através de um formulário curto. O sistema valida os dados, avisa se já existe um pedido semelhante e regista o pedido. |
+| **Dados** | Título (obrigatório, até 100 caracteres), descrição (obrigatória, até 500), categoria (ideia, melhoria ou bug), anexo (opcional) |
+| **Estímulo** | O Customer carrega em "Submeter pedido". |
+| **Resposta** | Pedido registado com o estado "Em análise" e mensagem de sucesso ao utilizador. O sistema envia uma confirmação por email. |
+| **Comentários** | Exige autenticação com o perfil Customer. **Validar Pedido** (`include`): se faltar o título ou a descrição, o pedido não é registado e aparece uma mensagem de erro (US2 CA2). **Avisar de Pedido Duplicado** (`extend`): se o título for igual ou muito semelhante ao de um pedido existente, o sistema avisa e o utilizador escolhe entre cancelar e avançar (CA3). **Anexar Ficheiro ou Imagem** (`extend`): CA4, ainda não implementado. **Enviar Confirmação** (`extend`): ainda não existe o serviço de notificações. |
+
+## UC2 — Priorizar Backlog com IA
+
+| | |
+|---|---|
+| **Atores** | Product Owner (primário); LLM API (secundário) |
+| **Descrição** | A Product Owner pede uma sugestão de prioridades. O sistema estima o impacto e o esforço de cada pedido pendente, calcula uma pontuação com os votos e reordena o backlog. |
+| **Dados** | Pedidos pendentes (em análise ou aprovados), votos de cada pedido, impacto e esforço |
+| **Estímulo** | A PO carrega em "Sugerir prioridades (IA)". |
+| **Resposta** | Lista reordenada, com uma pontuação de 1 a 100 em cada pedido (US1 CA1). Se não houver pedidos pendentes, aparece a mensagem "Sem dados suficientes para análise" (CA2). |
+| **Comentários** | Só a PO pode acionar (controlo de acesso por perfil). O impacto e o esforço são calculados no servidor e nunca vêm do cliente. A pontuação soma ao impacto os votos (com teto) e desconta o esforço. **Ajustar Prioridade Manualmente** (`extend`): CA3, por implementar. Hoje a estimativa é fixa por categoria; a ligação à LLM API está por fazer. |
+
+## UC3 — Atribuir Funcionalidade a uma Equipa
+
+| | |
+|---|---|
+| **Atores** | Product Owner (primário); Email Service (secundário) |
+| **Descrição** | A PO atribui uma funcionalidade aprovada a uma equipa de desenvolvimento, no Sprint Backlog atual. |
+| **Dados** | Funcionalidade com o estado "Aprovado", equipa, capacidade da equipa no sprint (em pontos) |
+| **Estímulo** | A PO escolhe a equipa e confirma a atribuição. |
+| **Resposta** | O estado da funcionalidade passa a "Em desenvolvimento" (US3 CA1) e o developer recebe uma notificação por email (CA3). |
+| **Comentários** | **Verificar Capacidade da Equipa** (`include`): se a equipa já atingiu o limite do sprint, o sistema impede a atribuição e avisa da sobrecarga (CA2). **Notificar Developer** (`extend`): só se a tarefa for associada a um developer. Por implementar. |
+
+## UC4 — Visualizar Dependências no Roadmap
+
+| | |
+|---|---|
+| **Atores** | Software Developer |
+| **Descrição** | O developer vê graficamente as dependências entre funcionalidades, para saber o que bloqueia o seu trabalho. |
+| **Dados** | Funcionalidades, relações de dependência entre elas, sprints |
+| **Estímulo** | O developer abre a vista de Roadmap. |
+| **Resposta** | Setas a ligar as funcionalidades dependentes, com destaque para as tarefas que impedem o início do trabalho (US4 CA1). |
+| **Comentários** | **Filtrar por Sprint** (`extend`): mostra só as dependências das tarefas desse sprint (CA2). Por implementar. |
+
+## UC5 — Votar em Funcionalidade
+
+| | |
+|---|---|
+| **Atores** | Customer |
+| **Descrição** | O Customer vota numa ideia para influenciar o que a equipa vai desenvolver a seguir. Votar outra vez no mesmo pedido retira o voto. |
+| **Dados** | Identificador da funcionalidade e do utilizador |
+| **Estímulo** | O Customer toca no botão de votar. |
+| **Resposta** | O contador de votos sobe e fica registado que o utilizador já votou (US5 CA1). Se já tinha votado, o voto é retirado e o contador desce (CA2). |
+| **Comentários** | **Verificar Voto Existente** (`include`): cada utilizador tem no máximo um voto por pedido; a base de dados garante-o com uma chave primária. **Remover Voto** (`extend`): quando o utilizador já tinha votado. Implementado. Votar no próprio pedido não está bloqueado. |
+
+## UC6 — Consultar Métricas de Desempenho
+
+| | |
+|---|---|
+| **Atores** | Scrum Master |
+| **Descrição** | O Scrum Master consulta dashboards com o Lead Time e o Cycle Time, para avaliar a capacidade de entrega e a velocidade da equipa. |
+| **Dados** | Histórico das transições de estado, equipas, sprints |
+| **Estímulo** | O Scrum Master abre o separador de dashboards. |
+| **Resposta** | Gráficos de Lead Time e Cycle Time (US6 CA1). |
+| **Comentários** | O Lead Time conta da submissão ("Em análise") até "Concluída"; o Cycle Time, de "Em desenvolvimento" até "Concluída". **Filtrar por Equipa ou Sprint** (`extend`): CA3. **Exportar Relatório** (`extend`): PDF ou CSV, CA2. Por implementar; o registo de transições de estado já guarda a submissão de cada pedido. |
+
+## UC7 — Comentar Funcionalidade
+
+| | |
+|---|---|
+| **Atores** | Software Developer (primário); Email Service (secundário) |
+| **Descrição** | O developer comenta diretamente numa funcionalidade atribuída, para esclarecer dúvidas técnicas sem usar aplicações externas. |
+| **Dados** | Texto do comentário, data e hora, utilizadores mencionados |
+| **Estímulo** | O developer submete o comentário. |
+| **Resposta** | O comentário fica guardado com data e hora e visível para os restantes intervenientes da funcionalidade (US7 CA1). |
+| **Comentários** | **Mencionar Utilizador** (`extend`): com `@` e o nome de um utilizador, o sistema cria uma ligação ao perfil. **Notificar Utilizador Mencionado** (`extend` do anterior): envia-lhe uma notificação depois de o comentário ser submetido (CA2). A Product Owner também comenta, como no cenário C7, por isso o autor de um comentário é qualquer utilizador. Por implementar. |
+
+## UC8 — Criar e Gerir Milestones
+
+| | |
+|---|---|
+| **Atores** | Product Owner |
+| **Descrição** | A PO cria uma milestone no Roadmap, com título e data de release, e agrupa nela funcionalidades aprovadas. |
+| **Dados** | Título, data de release, funcionalidades aprovadas |
+| **Estímulo** | A PO guarda a milestone e arrasta funcionalidades para ela. |
+| **Resposta** | A milestone aparece no Roadmap (US8 CA1). |
+| **Comentários** | **Associar Funcionalidades** (`extend`): ao arrastar uma funcionalidade aprovada, fica agrupada na release e a barra de progresso atualiza-se (CA2). Exige pelo menos uma milestone ativa. Por implementar. |

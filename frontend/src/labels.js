@@ -11,3 +11,5 @@ export const CATEGORIES = [
   { value: 'ENHANCEMENT', label: 'Melhoria' },
   { value: 'BUG', label: 'Bug' },
 ];
+
+export const CATEGORY_LABEL = Object.fromEntries(CATEGORIES.map(({ value, label }) => [value, label]));

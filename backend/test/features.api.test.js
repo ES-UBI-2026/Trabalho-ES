@@ -1,0 +1,85 @@
+import { test, before, after } from 'node:test';
+import assert from 'node:assert/strict';
+import jwt from 'jsonwebtoken';
+import { startApp, token } from './helpers.js';
+import { Role } from '../src/domain/enums.js';
+
+let app;
+before(async () => {
+  app = await startApp();
+});
+after(() => app.close());
+
+const customer = () => token(Role.CUSTOMER);
+
+test('POST /api/features sem token devolve 401', async () => {
+  const res = await app.call('POST', '/api/features', { body: { title: 'X', description: 'Y' } });
+  assert.equal(res.status, 401);
+});
+
+test('POST /api/features com token de outro segredo devolve 401', async () => {
+  const tk = jwt.sign({ sub: 'u1', role: Role.CUSTOMER }, 'outro-segredo');
+  const res = await app.call('POST', '/api/features', { tk, body: { title: 'X', description: 'Y' } });
+  assert.equal(res.status, 401);
+});
+
+test('POST /api/features com perfil que não é Customer devolve 403', async () => {
+  const res = await app.call('POST', '/api/features', { tk: token(Role.PRODUCT_OWNER), body: { title: 'X', description: 'Y' } });
+  assert.equal(res.status, 403);
+});
+
+test('POST /api/features válido devolve 201 e estado EM_ANALISE (US2 CA1)', async () => {
+  const res = await app.call('POST', '/api/features', { tk: customer(), body: { title: 'Modo Escuro', description: 'Tema escuro' } });
+  assert.equal(res.status, 201);
+  const body = await res.json();
+  assert.equal(body.status, 'EM_ANALISE');
+  assert.equal(body.submitterId, 'u1');
+});
+
+test('o cliente não consegue definir id, estado, impacto nem esforço', async () => {
+  const res = await app.call('POST', '/api/features', {
+    tk: customer(),
+    body: { title: 'Tentativa', description: 'Campos a mais', id: 'FR-1', status: 'CONCLUIDA', impact: 100, effort: 1, priorityScore: 99 },
+  });
+  assert.equal(res.status, 201);
+  const body = await res.json();
+  assert.notEqual(body.id, 'FR-1');
+  assert.equal(body.status, 'EM_ANALISE');
+  assert.equal(body.impact, null);
+  assert.equal(body.effort, null);
+  assert.equal(body.priorityScore, 0);
+});
+
+test('POST /api/features sem título devolve 400 com o campo em falta (US2 CA2)', async () => {
+  const res = await app.call('POST', '/api/features', { tk: customer(), body: { description: 'Sem título' } });
+  assert.equal(res.status, 400);
+  assert.deepEqual((await res.json()).fields, { title: 'obrigatório' });
+});
+
+test('POST /api/features com JSON inválido devolve 400', async () => {
+  const res = await app.call('POST', '/api/features', { tk: customer(), raw: '{' });
+  assert.equal(res.status, 400);
+  assert.equal((await res.json()).error, 'BAD_JSON');
+});
+
+test('POST /api/features duplicado devolve 409 e ?confirm=true avança (US2 CA3)', async () => {
+  const body = { title: 'Exportar PDF', description: 'Relatórios em PDF' };
+  assert.equal((await app.call('POST', '/api/features', { tk: customer(), body })).status, 201);
+
+  const dup = await app.call('POST', '/api/features', { tk: customer(), body });
+  assert.equal(dup.status, 409);
+  assert.equal((await dup.json()).duplicates.length, 1);
+
+  assert.equal((await app.call('POST', '/api/features?confirm=true', { tk: customer(), body })).status, 201);
+});
+
+test('GET /api/features exige token e devolve os pedidos com votos', async () => {
+  assert.equal((await app.call('GET', '/api/features')).status, 401);
+
+  const res = await app.call('GET', '/api/features', { tk: customer() });
+  assert.equal(res.status, 200);
+  const list = await res.json();
+  assert.ok(list.length >= 1);
+  assert.equal(list[0].votes, 0);
+  assert.equal(list[0].votedByMe, false);
+});

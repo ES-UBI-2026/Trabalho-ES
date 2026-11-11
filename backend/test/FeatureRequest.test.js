@@ -1,0 +1,31 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createFeatureRequest, MAX_TITLE, MAX_DESCRIPTION } from '../src/domain/FeatureRequest.js';
+import { ValidationError } from '../src/domain/errors.js';
+
+const valid = { title: 'Modo Escuro', description: 'Tema escuro', submitterId: 'u1' };
+
+test('título com mais de 100 caracteres é inválido', () => {
+  assert.throws(() => createFeatureRequest({ ...valid, title: 'x'.repeat(MAX_TITLE + 1) }), (err) => {
+    assert.ok(err instanceof ValidationError);
+    assert.ok(err.fields.title.includes(String(MAX_TITLE)));
+    return true;
+  });
+  assert.doesNotThrow(() => createFeatureRequest({ ...valid, title: 'x'.repeat(MAX_TITLE) }));
+});
+
+test('descrição com mais de 500 caracteres é inválida', () => {
+  assert.throws(() => createFeatureRequest({ ...valid, description: 'x'.repeat(MAX_DESCRIPTION + 1) }), ValidationError);
+});
+
+test('categoria desconhecida é inválida', () => {
+  assert.throws(() => createFeatureRequest({ ...valid, category: 'OUTRA' }), (err) => err.fields.category === 'inválida');
+});
+
+test('campos que não vêm do formulário são ignorados', () => {
+  const f = createFeatureRequest({ ...valid, id: 'x', status: 'CONCLUIDA', impact: 100, effort: 1 });
+  assert.notEqual(f.id, 'x');
+  assert.equal(f.status, 'EM_ANALISE');
+  assert.equal(f.impact, null);
+  assert.equal(f.effort, null);
+});

@@ -23,4 +23,5 @@ export const makeApi = (token) => ({
   submitFeature: (data, { confirm = false } = {}) =>
     request('POST', `/api/features${confirm ? '?confirm=true' : ''}`, { token, body: data }),
   vote: (id) => request('POST', `/api/features/${id}/votes`, { token }),
+  prioritizeBacklog: () => request('POST', '/api/backlog/ai-prioritize', { token }),
 });

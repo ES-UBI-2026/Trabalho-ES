@@ -1,25 +1,30 @@
 import { useEffect, useMemo, useState } from 'react';
 import { fetchDevToken, makeApi } from './api.js';
 import FeatureList from './FeatureList.jsx';
+import ProductBacklog from './ProductBacklog.jsx';
 import SubmitFeatureForm from './SubmitFeatureForm.jsx';
 
-// shortcut: dois clientes de desenvolvimento para ver o voto por utilizador; trocar pelo login real.
+// shortcut: utilizadores de desenvolvimento (dois clientes e uma PO) para ver os perfis e o voto por utilizador; trocar pelo login real.
 const DEV_USERS = [
-  { id: 'helena', label: 'Helena (Customer)' },
-  { id: 'rui', label: 'Rui (Customer)' },
+  { id: 'helena', label: 'Helena (Customer)', role: 'CUSTOMER' },
+  { id: 'rui', label: 'Rui (Customer)', role: 'CUSTOMER' },
+  { id: 'sofia', label: 'Sofia (Product Owner)', role: 'PRODUCT_OWNER' },
 ];
 
 export default function App() {
-  const [user, setUser] = useState(DEV_USERS[0].id);
+  const [userId, setUserId] = useState(DEV_USERS[0].id);
   const [token, setToken] = useState(null);
   const [connectError, setConnectError] = useState(false);
   const [tab, setTab] = useState('list');
+  const user = DEV_USERS.find((u) => u.id === userId);
+  const isOwner = user.role === 'PRODUCT_OWNER';
 
   useEffect(() => {
     let cancelled = false;
     setToken(null);
     setConnectError(false);
-    fetchDevToken('CUSTOMER', user)
+    setTab('list');
+    fetchDevToken(user.role, user.id)
       .then(({ status, body }) => {
         if (cancelled) return;
         if (status === 200) setToken(body.token);
@@ -29,17 +34,17 @@ export default function App() {
     return () => {
       cancelled = true;
     };
-  }, [user]);
+  }, [user.id, user.role]);
 
   const api = useMemo(() => (token ? makeApi(token) : null), [token]);
 
   return (
-    <div className="app">
+    <div className={isOwner ? 'app app-wide' : 'app'}>
       <header>
         <h1>RoadFlow</h1>
         <label className="dev-user">
           <span className="sr-only">Utilizador de desenvolvimento</span>
-          <select value={user} onChange={(e) => setUser(e.target.value)}>
+          <select value={userId} onChange={(e) => setUserId(e.target.value)}>
             {DEV_USERS.map((u) => (
               <option key={u.id} value={u.id}>
                 {u.label}
@@ -56,17 +61,20 @@ export default function App() {
           </p>
         )}
         {!connectError && !api && <p className="state">A ligar…</p>}
-        {api && (tab === 'list' ? <FeatureList api={api} /> : <SubmitFeatureForm api={api} onViewList={() => setTab('list')} />)}
+        {api && isOwner && <ProductBacklog api={api} />}
+        {api && !isOwner && (tab === 'list' ? <FeatureList api={api} /> : <SubmitFeatureForm api={api} onViewList={() => setTab('list')} />)}
       </main>
 
-      <nav aria-label="Secções">
-        <button type="button" aria-current={tab === 'list'} onClick={() => setTab('list')}>
-          Pedidos
-        </button>
-        <button type="button" aria-current={tab === 'submit'} onClick={() => setTab('submit')}>
-          Submeter
-        </button>
-      </nav>
+      {!isOwner && (
+        <nav aria-label="Secções">
+          <button type="button" aria-current={tab === 'list'} onClick={() => setTab('list')}>
+            Pedidos
+          </button>
+          <button type="button" aria-current={tab === 'submit'} onClick={() => setTab('submit')}>
+            Submeter
+          </button>
+        </nav>
+      )}
     </div>
   );
 }

@@ -1,17 +1,18 @@
 import { useState } from 'react';
-import { CATEGORIES } from './labels.js';
+import { CATEGORIES, TAGS } from './labels.js';
 
 const MAX_TITLE = 100;
 const MAX_DESCRIPTION = 500;
 const REQUIRED = { title: 'O título é obrigatório.', description: 'A descrição é obrigatória.' };
-const LABEL = { title: 'Título', description: 'Descrição', category: 'Categoria' };
+const LABEL = { title: 'Título', description: 'Descrição', category: 'Categoria', tags: 'Tags' };
 
 const fieldMessage = (field, serverMessage) =>
   serverMessage === 'obrigatório' ? REQUIRED[field] : `${LABEL[field]}: ${serverMessage}.`;
 
-// UC1 / US2: formulário curto para o Customer submeter um pedido.
-export default function SubmitFeatureForm({ api, onViewList }) {
-  const [category, setCategory] = useState('IDEA');
+// UC1 / US2 (M2): formulário curto para o Customer submeter um pedido, com categoria e tags.
+export default function SubmitFeatureForm({ api, onViewMine }) {
+  const [category, setCategory] = useState('INTERFACE');
+  const [tags, setTags] = useState([]);
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [sending, setSending] = useState(false);
@@ -20,6 +21,8 @@ export default function SubmitFeatureForm({ api, onViewList }) {
   const [duplicates, setDuplicates] = useState(null);
   const [failed, setFailed] = useState(false);
 
+  const toggleTag = (value) => setTags((list) => (list.includes(value) ? list.filter((t) => t !== value) : [...list, value]));
+
   async function submit(confirm = false) {
     setSending(true);
     setSent(false);
@@ -27,11 +30,12 @@ export default function SubmitFeatureForm({ api, onViewList }) {
     setErrors({});
     setDuplicates(null);
     try {
-      const { status, body } = await api.submitFeature({ title, description, category }, { confirm });
+      const { status, body } = await api.submitFeature({ title, description, category, tags }, { confirm });
       if (status === 201) {
         setSent(true); // US2 CA1
         setTitle('');
         setDescription('');
+        setTags([]);
       } else if (status === 400 && body?.fields) {
         setErrors(body.fields); // US2 CA2
       } else if (status === 409 && body?.duplicates) {
@@ -54,18 +58,7 @@ export default function SubmitFeatureForm({ api, onViewList }) {
         submit(false);
       }}
     >
-      <h2>Sugerir uma funcionalidade</h2>
-      <p className="muted">Tem uma ideia? Conte-nos por palavras suas.</p>
-
-      <fieldset className="chips">
-        <legend>Categoria</legend>
-        {CATEGORIES.map(({ value, label }) => (
-          <label key={value} className={category === value ? 'chip chip-on' : 'chip'}>
-            <input type="radio" name="category" value={value} checked={category === value} onChange={() => setCategory(value)} />
-            {label}
-          </label>
-        ))}
-      </fieldset>
+      <h2>Novo pedido</h2>
 
       <div className="field">
         <label htmlFor="title">Título</label>
@@ -73,7 +66,6 @@ export default function SubmitFeatureForm({ api, onViewList }) {
           id="title"
           value={title}
           maxLength={MAX_TITLE}
-          placeholder="O que precisa? (ex.: Modo escuro)"
           aria-invalid={Boolean(errors.title)}
           aria-describedby={errors.title ? 'title-error' : undefined}
           onChange={(e) => setTitle(e.target.value)}
@@ -89,15 +81,14 @@ export default function SubmitFeatureForm({ api, onViewList }) {
         <label htmlFor="description">Descrição</label>
         <textarea
           id="description"
-          rows={5}
+          rows={4}
           value={description}
           maxLength={MAX_DESCRIPTION}
-          placeholder="Explique como isto o ajudaria…"
           aria-invalid={Boolean(errors.description)}
           aria-describedby={errors.description ? 'description-error' : undefined}
           onChange={(e) => setDescription(e.target.value)}
         />
-        <div className="counter">
+        <div className="hint">
           {description.length}/{MAX_DESCRIPTION}
         </div>
         {errors.description && (
@@ -107,8 +98,31 @@ export default function SubmitFeatureForm({ api, onViewList }) {
         )}
       </div>
 
+      <div className="field">
+        <label htmlFor="category">Categoria</label>
+        <select id="category" value={category} onChange={(e) => setCategory(e.target.value)} style={{ width: '100%' }}>
+          {CATEGORIES.map(({ value, label }) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <fieldset>
+        <legend>Tags</legend>
+        <div className="row">
+          {TAGS.map(({ value, label }) => (
+            <label key={value} className={tags.includes(value) ? 'chip on' : 'chip'}>
+              <input type="checkbox" checked={tags.includes(value)} onChange={() => toggleTag(value)} />
+              {label}
+            </label>
+          ))}
+        </div>
+      </fieldset>
+
       {duplicates && (
-        <div className="warning" role="alert">
+        <div className="notice" role="alert">
           <p>Já existe um pedido com um título igual ou muito semelhante:</p>
           <ul>
             {duplicates.map((d) => (
@@ -116,7 +130,7 @@ export default function SubmitFeatureForm({ api, onViewList }) {
             ))}
           </ul>
           <div className="row">
-            <button type="button" className="secondary" onClick={() => setDuplicates(null)}>
+            <button type="button" onClick={() => setDuplicates(null)}>
               Cancelar
             </button>
             <button type="button" disabled={sending} onClick={() => submit(true)}>
@@ -127,11 +141,11 @@ export default function SubmitFeatureForm({ api, onViewList }) {
       )}
 
       {sent && (
-        <div className="success" role="status">
+        <div className="notice ok" role="status">
           <p>Obrigado! O seu pedido foi enviado.</p>
-          {onViewList && (
-            <button type="button" className="secondary" onClick={onViewList}>
-              Ver pedidos
+          {onViewMine && (
+            <button type="button" className="link" onClick={onViewMine}>
+              Ver os meus pedidos
             </button>
           )}
         </div>
@@ -143,7 +157,7 @@ export default function SubmitFeatureForm({ api, onViewList }) {
       )}
 
       <button type="submit" className="primary" disabled={sending}>
-        {sending ? 'A enviar…' : 'Submeter pedido'}
+        {sending ? 'A enviar…' : 'Submeter'}
       </button>
     </form>
   );

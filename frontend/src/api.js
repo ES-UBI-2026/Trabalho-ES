@@ -14,21 +14,28 @@ async function request(method, path, { token, body } = {}) {
   return { status: res.status, body: data };
 }
 
-// shortcut: não há login; em desenvolvimento pede-se um token ao endpoint /api/dev/token (ENABLE_DEV_TOKENS no backend). Trocar pelo login real.
-export const fetchDevToken = (role, user) => request('GET', `/api/dev/token?role=${role}&user=${user}`);
+// Ecrãs "Entrar" e "Criar conta": devolvem { token, user }.
+export const login = (data) => request('POST', '/api/auth/login', { body: data });
+export const register = (data) => request('POST', '/api/auth/register', { body: data });
 
-// API já ligada ao token do utilizador atual.
-export const makeApi = (token) => ({
-  listFeatures: () => request('GET', '/api/features', { token }),
-  submitFeature: (data, { confirm = false } = {}) =>
-    request('POST', `/api/features${confirm ? '?confirm=true' : ''}`, { token, body: data }),
-  vote: (id) => request('POST', `/api/features/${id}/votes`, { token }),
-  prioritizeBacklog: () => request('POST', '/api/backlog/ai-prioritize', { token }),
-  setStatus: (id, status) => request('PATCH', `/api/features/${id}/status`, { token, body: { status } }),
-  listMilestones: () => request('GET', '/api/milestones', { token }),
-  createMilestone: (data) => request('POST', '/api/milestones', { token, body: data }),
-  assignToMilestone: (milestoneId, featureId) =>
-    request('POST', `/api/milestones/${milestoneId}/features`, { token, body: { featureId } }),
-  listComments: (featureId) => request('GET', `/api/features/${featureId}/comments`, { token }),
-  addComment: (featureId, text) => request('POST', `/api/features/${featureId}/comments`, { token, body: { text } }),
-});
+// API já ligada ao token do utilizador atual. Se o servidor recusar o token (expirou), chama onUnauthorized.
+export const makeApi = (token, onUnauthorized) => {
+  const call = async (method, path, body) => {
+    const result = await request(method, path, { token, body });
+    if (result.status === 401) onUnauthorized?.();
+    return result;
+  };
+  return {
+    listFeatures: () => call('GET', '/api/features'),
+    submitFeature: (data, { confirm = false } = {}) => call('POST', `/api/features${confirm ? '?confirm=true' : ''}`, data),
+    vote: (id) => call('POST', `/api/features/${id}/votes`),
+    // apply false: só sugere a ordem ("Sugerir ordem"); apply true: grava-a ("Aplicar").
+    prioritizeBacklog: ({ apply = true } = {}) => call('POST', '/api/backlog/ai-prioritize', { apply }),
+    setStatus: (id, status, reason) => call('PATCH', `/api/features/${id}/status`, reason ? { status, reason } : { status }),
+    listMilestones: () => call('GET', '/api/milestones'),
+    createMilestone: (data) => call('POST', '/api/milestones', data),
+    assignToMilestone: (milestoneId, featureId) => call('POST', `/api/milestones/${milestoneId}/features`, { featureId }),
+    listComments: (featureId) => call('GET', `/api/features/${featureId}/comments`),
+    addComment: (featureId, text) => call('POST', `/api/features/${featureId}/comments`, { text }),
+  };
+};

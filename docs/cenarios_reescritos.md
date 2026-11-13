@@ -12,7 +12,7 @@ Formato dos slides T03: título, persona, objetivo, e uma narrativa em 2 parágr
 
 Sofia começa a manhã com centenas de pedidos de funcionalidades por analisar. Até agora ordenava-os numa folha de cálculo, comparando à mão os votos, o impacto e o esforço de cada um, e acabava por usar critérios diferentes de semana para semana. No portátil, abre o Product Backlog do RoadFlow e vê a lista com os votos, o impacto e o esforço estimados de cada pedido.
 
-Carrega em "Sugerir prioridades (IA)". O sistema recalcula o impacto e o esforço e propõe uma nova ordem, avisando-a de que a lista foi reordenada. Sofia confere o topo da lista e troca à mão dois pedidos que sabe terem um prazo comercial. O sistema guarda a ordem final e regista o ajuste, e em poucos minutos o backlog fica pronto para decidir o que aprovar.
+Carrega em "Sugerir ordem". O sistema recalcula o impacto e o esforço e mostra uma nova ordem, com o que sobe e o que desce, avisando-a de que ainda não foi aplicada. Sofia confere o topo da lista, aplica a sugestão e troca à mão dois pedidos que sabe terem um prazo comercial. O sistema guarda a ordem final e regista o ajuste, e em poucos minutos o backlog fica pronto para decidir o que aprovar.
 
 ---
 
@@ -22,7 +22,7 @@ Carrega em "Sugerir prioridades (IA)". O sistema recalcula o impacto e o esforç
 
 Helena usa todos os dias uma aplicação de que gosta, mas à noite o ecrã claro cansa-lhe a vista. Até agora, a única forma de sugerir alguma coisa era escrever um email ao apoio ao cliente, sem saber se alguém o lia. Num intervalo, abre o portal do RoadFlow no telemóvel e toca em "Novo pedido".
 
-Escolhe a categoria "Nova ideia", escreve o título "Modo Escuro" e uma breve descrição de como a ajudaria. O formulário é curto e pede só o essencial. Ao submeter, recebe a confirmação de que o pedido foi enviado e passa a poder acompanhá-lo, com o seu estado, em "Os meus pedidos".
+Escreve o título "Modo Escuro" e uma breve descrição de como a ajudaria, escolhe a categoria "Interface" e as tags "UI" e "Acessibilidade". O formulário é curto e pede só o essencial. Ao submeter, recebe a confirmação de que o pedido foi enviado e passa a poder acompanhá-lo, com o seu estado, em "Os meus pedidos".
 
 ---
 

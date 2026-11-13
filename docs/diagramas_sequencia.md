@@ -22,12 +22,12 @@ sequenceDiagram
     participant EM as Email Service
     end
 
-    C->>UI: preencher e submeter pedido (título, descrição, categoria)
+    C->>UI: preencher e submeter pedido (título, descrição, categoria e tags)
     activate UI
     UI->>API: POST /api/features (JWT)
     activate API
     API->>API: validar sessão e perfil
-    API->>UC: execute(título, descrição, categoria)
+    API->>UC: execute(título, descrição, categoria, tags)
     activate UC
     alt dados válidos
         UC->>DB: guardar FeatureRequest (estado EM_ANALISE, createdAt)
@@ -93,11 +93,13 @@ sequenceDiagram
 
 ## 3. Priorizar o backlog com IA (UC2 · US1 · C1)
 
+Como no protótipo (M1), a IA **sugere** uma ordem e a PO decide: só ao carregar em "Aplicar" é que a ordem fica gravada.
+
 ```mermaid
 sequenceDiagram
     autonumber
     actor PO as Product Owner
-    participant UI as React SPA<br/>(Workspace da PO)
+    participant UI as React SPA<br/>(Backlog da PO)
     participant API as API REST<br/>(Controller + JWT/RBAC)
     participant UC as PrioritizeBacklogAI<br/>(caso de uso)
     participant DB as PostgreSQL
@@ -105,15 +107,15 @@ sequenceDiagram
     participant LLM as LLM API
     end
 
-    PO->>UI: acionar "Sugerir prioridades (IA)"
+    PO->>UI: acionar "Sugerir ordem"
     activate UI
-    UI->>API: POST /api/backlog/ai-prioritize (JWT, perfil PO)
+    UI->>API: POST /api/backlog/ai-prioritize (apply=false, JWT, perfil PO)
     activate API
-    API->>UC: execute()
+    API->>UC: execute(apply=false)
     activate UC
     UC->>DB: obter pedidos pendentes e votos
     DB-->>UC: lista de pedidos
-    alt backlog sem pedidos
+    alt backlog sem pedidos pendentes
         UC-->>API: sem dados suficientes
         API-->>UI: 200 OK (mensagem informativa)
         UI-->>PO: mostrar "Sem dados suficientes para análise"
@@ -123,14 +125,28 @@ sequenceDiagram
         activate LLM
         LLM-->>UC: pontuações de impacto e esforço
         deactivate LLM
-        UC->>DB: guardar priorityScore de cada pedido
-        UC-->>API: lista reordenada
-        API-->>UI: 200 OK (lista reordenada)
-        UI-->>PO: mostrar backlog reordenado
+        UC-->>API: ordem sugerida (ainda sem gravar)
+        API-->>UI: 200 OK (applied=false)
+        UI-->>PO: mostrar a ordem sugerida, com as subidas e descidas, e "Ainda não foi aplicada"
     end
     deactivate UC
     deactivate API
     deactivate UI
+
+    opt a PO decide sobre a sugestão
+        alt Aplicar
+            PO->>UI: carregar em "Aplicar"
+            UI->>API: POST /api/backlog/ai-prioritize (apply=true)
+            API->>UC: execute(apply=true)
+            UC->>DB: guardar impacto, esforço e priorityScore de cada pedido
+            UC-->>API: ordem aplicada
+            API-->>UI: 200 OK (applied=true)
+            UI-->>PO: mostrar o backlog reordenado
+        else Descartar
+            PO->>UI: carregar em "Descartar"
+            UI-->>PO: deitar fora a sugestão (nada é gravado)
+        end
+    end
 ```
 
-*Critérios cobertos: US1 CA1 (ordenação com sucesso) e CA2 (backlog vazio). O ajuste manual (CA3) é um quarto diagrama, se houver tempo.*
+*Critérios cobertos: US1 CA1 (ordenação com sucesso, agora em duas etapas: sugerir e aplicar) e CA2 (backlog vazio). O ajuste manual (CA3) é um quarto diagrama, se houver tempo.*

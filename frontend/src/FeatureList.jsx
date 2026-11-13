@@ -77,6 +77,7 @@ export default function FeatureList({ api }) {
               className={f.votedByMe ? 'vote vote-on' : 'vote'}
               aria-pressed={f.votedByMe}
               aria-label={`${f.votedByMe ? 'Retirar voto de' : 'Votar em'} ${f.title}`}
+              disabled={f.status === 'REJEITADO'} // o servidor também recusa (409)
               onClick={() => vote(f.id)}
             >
               ▲ {f.votes}

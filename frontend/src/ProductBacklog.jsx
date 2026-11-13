@@ -7,10 +7,26 @@ const byPriority = (a, b) => b.priorityScore - a.priorityScore || new Date(b.cre
 const orDash = (value) => value ?? '—';
 
 // UC2 / US1: backlog da Product Owner, com o botão "Sugerir prioridades (IA)".
-export default function ProductBacklog({ api }) {
+export default function ProductBacklog({ api, onOpenComments }) {
   const { items, setItems, error, reload } = useFeatures(api);
   const [running, setRunning] = useState(false);
   const [notice, setNotice] = useState(null); // { kind: 'ok' | 'info' | 'error', text }
+
+  // Aprovar ou rejeitar um pedido em análise.
+  async function decide(feature, decision) {
+    setNotice(null);
+    const failure = { kind: 'error', text: 'Não foi possível guardar a decisão. Tente novamente.' };
+    try {
+      const { status } = await api.setStatus(feature.id, decision);
+      if (status === 200) {
+        setItems((list) => list.map((f) => (f.id === feature.id ? { ...f, status: decision } : f)));
+      } else {
+        setNotice(status === 409 ? { kind: 'error', text: 'Este pedido já foi decidido. Recarregue a página.' } : failure);
+      }
+    } catch {
+      setNotice(failure);
+    }
+  }
 
   async function prioritize() {
     setRunning(true);
@@ -73,27 +89,47 @@ export default function ProductBacklog({ api }) {
               <tr>
                 <th>#</th>
                 <th>Funcionalidade</th>
-                <th>Categoria</th>
+                <th className="col-extra">Categoria</th>
                 <th>Votos</th>
-                <th>Impacto</th>
-                <th>Esforço</th>
+                <th className="col-extra">Impacto</th>
+                <th className="col-extra">Esforço</th>
                 <th>Estado</th>
                 <th>Prioridade</th>
+                <th>Ações</th>
               </tr>
             </thead>
             <tbody>
               {[...items].sort(byPriority).map((f, i) => (
                 <tr key={f.id}>
                   <td>{i + 1}</td>
-                  <td>{f.title}</td>
-                  <td>{CATEGORY_LABEL[f.category] ?? f.category}</td>
+                  <td className="title">{f.title}</td>
+                  <td className="col-extra">{CATEGORY_LABEL[f.category] ?? f.category}</td>
                   <td>{f.votes}</td>
-                  <td>{orDash(f.impact)}</td>
-                  <td>{orDash(f.effort)}</td>
+                  <td className="col-extra">{orDash(f.impact)}</td>
+                  <td className="col-extra">{orDash(f.effort)}</td>
                   <td>
                     <span className="badge">{STATUS_LABEL[f.status] ?? f.status}</span>
                   </td>
                   <td>{f.priorityScore > 0 ? <span className="score">{f.priorityScore}/100</span> : '—'}</td>
+                  <td>
+                    <div className="row-actions">
+                      {f.status === 'EM_ANALISE' && (
+                        <>
+                          <button type="button" aria-label={`Aprovar ${f.title}`} onClick={() => decide(f, 'APROVADO')}>
+                            Aprovar
+                          </button>
+                          <button type="button" className="secondary" aria-label={`Rejeitar ${f.title}`} onClick={() => decide(f, 'REJEITADO')}>
+                            Rejeitar
+                          </button>
+                        </>
+                      )}
+                      {onOpenComments && (
+                        <button type="button" className="secondary" aria-label={`Comentários de ${f.title}`} onClick={() => onOpenComments(f)}>
+                          Comentários
+                        </button>
+                      )}
+                    </div>
+                  </td>
                 </tr>
               ))}
             </tbody>

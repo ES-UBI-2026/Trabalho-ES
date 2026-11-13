@@ -17,13 +17,13 @@ Convenções do diagrama:
 | Caso de uso | História | Cenário | Ator principal | Estado no código |
 |---|---|---|---|---|
 | UC1 Submeter Pedido de Funcionalidade | US2 | C2 | Customer | implementado |
-| UC2 Priorizar Backlog com IA | US1 | C1 | Product Owner | backend implementado; ecrã por fazer |
+| UC2 Priorizar Backlog com IA | US1 | C1 | Product Owner | implementado (CA1, CA2; a IA é uma estimativa fixa) |
 | UC3 Atribuir Funcionalidade a uma Equipa | US3 | C3 | Product Owner | por fazer |
 | UC4 Visualizar Dependências no Roadmap | US4 | C4 | Software Developer | por fazer |
 | UC5 Votar em Funcionalidade | US5 | C5 | Customer | implementado |
 | UC6 Consultar Métricas de Desempenho | US6 | C6 | Scrum Master | por fazer |
-| UC7 Comentar Funcionalidade | US7 | C7 | Software Developer | por fazer |
-| UC8 Criar e Gerir Milestones | US8 | C8 | Product Owner | por fazer |
+| UC7 Comentar Funcionalidade | US7 | C7 | Software Developer | implementado (CA1; sem menções) |
+| UC8 Criar e Gerir Milestones | US8 | C8 | Product Owner | implementado (associa com lista de escolha, não arrastando) |
 
 O UC1 corresponde à US2 e o UC2 à US1, porque os casos de uso seguem a ordem do fluxo (primeiro o cliente submete, depois a PO prioriza). Do UC3 ao UC8 a numeração coincide com a das histórias.
 
@@ -82,7 +82,7 @@ O UC1 corresponde à US2 e o UC2 à US1, porque os casos de uso seguem a ordem d
 | **Dados** | Identificador da funcionalidade e do utilizador |
 | **Estímulo** | O Customer toca no botão de votar. |
 | **Resposta** | O contador de votos sobe e fica registado que o utilizador já votou (US5 CA1). Se já tinha votado, o voto é retirado e o contador desce (CA2). |
-| **Comentários** | **Verificar Voto Existente** (`include`): cada utilizador tem no máximo um voto por pedido; a base de dados garante-o com uma chave primária. **Remover Voto** (`extend`): quando o utilizador já tinha votado. Implementado. Votar no próprio pedido não está bloqueado. |
+| **Comentários** | **Verificar Voto Existente** (`include`): cada utilizador tem no máximo um voto por pedido; a base de dados garante-o com uma chave primária. **Remover Voto** (`extend`): quando o utilizador já tinha votado. Implementado. Pedidos rejeitados já não aceitam votos (a API responde 409 e o botão fica desativado). Votar no próprio pedido não está bloqueado. |
 
 ## UC6 — Consultar Métricas de Desempenho
 
@@ -104,7 +104,7 @@ O UC1 corresponde à US2 e o UC2 à US1, porque os casos de uso seguem a ordem d
 | **Dados** | Texto do comentário, data e hora, utilizadores mencionados |
 | **Estímulo** | O developer submete o comentário. |
 | **Resposta** | O comentário fica guardado com data e hora e visível para os restantes intervenientes da funcionalidade (US7 CA1). |
-| **Comentários** | **Mencionar Utilizador** (`extend`): com `@` e o nome de um utilizador, o sistema cria uma ligação ao perfil. **Notificar Utilizador Mencionado** (`extend` do anterior): envia-lhe uma notificação depois de o comentário ser submetido (CA2). A Product Owner também comenta, como no cenário C7, por isso o autor de um comentário é qualquer utilizador. Por implementar. |
+| **Comentários** | **Mencionar Utilizador** (`extend`): com `@` e o nome de um utilizador, o sistema cria uma ligação ao perfil. **Notificar Utilizador Mencionado** (`extend` do anterior): envia-lhe uma notificação depois de o comentário ser submetido (CA2). A Product Owner também comenta, como no cenário C7, por isso o autor de um comentário é qualquer utilizador. Implementado o CA1 (o developer, a PO e o Scrum Master comentam; o Customer não); as menções com `@` e as notificações (CA2) estão por fazer. |
 
 ## UC8 — Criar e Gerir Milestones
 
@@ -115,4 +115,4 @@ O UC1 corresponde à US2 e o UC2 à US1, porque os casos de uso seguem a ordem d
 | **Dados** | Título, data de release, funcionalidades aprovadas |
 | **Estímulo** | A PO guarda a milestone e arrasta funcionalidades para ela. |
 | **Resposta** | A milestone aparece no Roadmap (US8 CA1). |
-| **Comentários** | **Associar Funcionalidades** (`extend`): ao arrastar uma funcionalidade aprovada, fica agrupada na release e a barra de progresso atualiza-se (CA2). Exige pelo menos uma milestone ativa. Por implementar. |
+| **Comentários** | **Associar Funcionalidades** (`extend`): ao arrastar uma funcionalidade aprovada, fica agrupada na release e a barra de progresso atualiza-se (CA2). Exige pelo menos uma milestone ativa. Implementado: só se associam funcionalidades aprovadas, a milestone mostra as suas funcionalidades e o progresso (percentagem de concluídas). A associação faz-se com uma lista de escolha, não arrastando. |

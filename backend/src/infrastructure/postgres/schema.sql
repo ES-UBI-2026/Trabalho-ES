@@ -29,3 +29,23 @@ CREATE TABLE IF NOT EXISTS state_transition_logs (
   to_state VARCHAR(30) NOT NULL,
   changed_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Milestones do Roadmap (US8).
+CREATE TABLE IF NOT EXISTS milestones (
+  id UUID PRIMARY KEY,
+  title VARCHAR(100) NOT NULL,
+  release_date DATE NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Uma funcionalidade fica em no máximo uma milestone (a coluna é acrescentada às bases já existentes).
+ALTER TABLE features ADD COLUMN IF NOT EXISTS milestone_id UUID REFERENCES milestones(id) ON DELETE SET NULL;
+
+-- Comentários nas funcionalidades (US7).
+CREATE TABLE IF NOT EXISTS comments (
+  id UUID PRIMARY KEY,
+  feature_id UUID NOT NULL REFERENCES features(id) ON DELETE CASCADE,
+  author_id TEXT NOT NULL,
+  text TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);

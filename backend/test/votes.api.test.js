@@ -50,3 +50,17 @@ test('a lista indica se o utilizador já votou', async () => {
   const asAna = await (await app.call('GET', '/api/features', { tk: ana() })).json();
   assert.equal(asAna[0].votedByMe, false);
 });
+
+test('depois de rejeitado, votar devolve 409 e o contador não muda', async () => {
+  const created = await app.call('POST', '/api/features', { tk: ana(), body: { title: 'Ideia fraca', description: 'Vai ser rejeitada' } });
+  const { id } = await created.json();
+  const rejected = await app.call('PATCH', `/api/features/${id}/status`, { tk: token(Role.PRODUCT_OWNER), body: { status: 'REJEITADO' } });
+  assert.equal(rejected.status, 200);
+
+  const res = await vote(id, rui());
+  assert.equal(res.status, 409);
+  assert.equal((await res.json()).error, 'INVALID_STATE');
+
+  const list = await (await app.call('GET', '/api/features', { tk: rui() })).json();
+  assert.equal(list.find((f) => f.id === id).votes, 0);
+});

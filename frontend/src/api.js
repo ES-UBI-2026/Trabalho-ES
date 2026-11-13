@@ -24,4 +24,11 @@ export const makeApi = (token) => ({
     request('POST', `/api/features${confirm ? '?confirm=true' : ''}`, { token, body: data }),
   vote: (id) => request('POST', `/api/features/${id}/votes`, { token }),
   prioritizeBacklog: () => request('POST', '/api/backlog/ai-prioritize', { token }),
+  setStatus: (id, status) => request('PATCH', `/api/features/${id}/status`, { token, body: { status } }),
+  listMilestones: () => request('GET', '/api/milestones', { token }),
+  createMilestone: (data) => request('POST', '/api/milestones', { token, body: data }),
+  assignToMilestone: (milestoneId, featureId) =>
+    request('POST', `/api/milestones/${milestoneId}/features`, { token, body: { featureId } }),
+  listComments: (featureId) => request('GET', `/api/features/${featureId}/comments`, { token }),
+  addComment: (featureId, text) => request('POST', `/api/features/${featureId}/comments`, { token, body: { text } }),
 });

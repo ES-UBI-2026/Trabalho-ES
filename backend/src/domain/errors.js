@@ -20,3 +20,11 @@ export class NotFoundError extends Error {
     this.name = 'NotFoundError';
   }
 }
+
+// O pedido existe, mas o estado em que está não permite a operação.
+export class InvalidStateError extends Error {
+  constructor(message = 'Estado inválido para esta operação') {
+    super(message);
+    this.name = 'InvalidStateError';
+  }
+}

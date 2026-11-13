@@ -4,17 +4,34 @@ import { SubmitFeature } from '../usecases/SubmitFeature.js';
 import { ListFeatures } from '../usecases/ListFeatures.js';
 import { VoteFeature } from '../usecases/VoteFeature.js';
 import { PrioritizeBacklogAI } from '../usecases/PrioritizeBacklogAI.js';
-import { ValidationError, DuplicateError, NotFoundError } from '../domain/errors.js';
+import { ReviewFeature } from '../usecases/ReviewFeature.js';
+import { CreateMilestone } from '../usecases/CreateMilestone.js';
+import { ListMilestones } from '../usecases/ListMilestones.js';
+import { AssignFeatureToMilestone } from '../usecases/AssignFeatureToMilestone.js';
+import { AddComment } from '../usecases/AddComment.js';
+import { ListComments } from '../usecases/ListComments.js';
+import { ValidationError, DuplicateError, NotFoundError, InvalidStateError } from '../domain/errors.js';
 import { Role } from '../domain/enums.js';
 import { HeuristicEstimator } from '../infrastructure/ai/HeuristicEstimator.js';
+import { InMemoryMilestoneRepository } from '../infrastructure/InMemoryMilestoneRepository.js';
+import { InMemoryCommentRepository } from '../infrastructure/InMemoryCommentRepository.js';
 import { authenticate, requireRole } from './middleware/auth.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DEV_USER = /^[a-z0-9_-]{1,30}$/i;
+const COMMENTERS = [Role.SOFTWARE_DEVELOPER, Role.PRODUCT_OWNER, Role.SCRUM_MASTER];
+
+const isUuid = (value) => typeof value === 'string' && UUID.test(value);
+const uuidParam = (value) => {
+  if (!isUuid(value)) throw new NotFoundError();
+  return value;
+};
 
 // enableDevTokens: só para desenvolvimento (não há login ainda); nunca ligar em produção.
 export function createApp({
   featureRepository,
+  milestoneRepository = new InMemoryMilestoneRepository(),
+  commentRepository = new InMemoryCommentRepository(),
   jwtSecret,
   estimator = new HeuristicEstimator(),
   enableDevTokens = false,
@@ -27,6 +44,12 @@ export function createApp({
   const listFeatures = new ListFeatures(featureRepository);
   const voteFeature = new VoteFeature(featureRepository);
   const prioritizeBacklog = new PrioritizeBacklogAI(featureRepository, estimator);
+  const reviewFeature = new ReviewFeature(featureRepository);
+  const createMilestone = new CreateMilestone(milestoneRepository);
+  const listMilestones = new ListMilestones(milestoneRepository, featureRepository);
+  const assignToMilestone = new AssignFeatureToMilestone(milestoneRepository, featureRepository);
+  const addComment = new AddComment(commentRepository, featureRepository);
+  const listComments = new ListComments(commentRepository, featureRepository);
 
   // Express 5 encaminha para o middleware de erros as exceções dos handlers async.
 
@@ -46,13 +69,47 @@ export function createApp({
 
   // UC5 / US5: votar (ou retirar o voto se já tinha votado).
   app.post('/api/features/:id/votes', auth, requireRole(Role.CUSTOMER), async (req, res) => {
-    if (!UUID.test(req.params.id)) throw new NotFoundError('Funcionalidade não encontrada');
-    res.json(await voteFeature.execute({ featureId: req.params.id, userId: req.user.sub }));
+    res.json(await voteFeature.execute({ featureId: uuidParam(req.params.id), userId: req.user.sub }));
+  });
+
+  // Aprovar ou rejeitar um pedido em análise: só a Product Owner.
+  app.patch('/api/features/:id/status', auth, requireRole(Role.PRODUCT_OWNER), async (req, res) => {
+    res.json(await reviewFeature.execute({ featureId: uuidParam(req.params.id), status: req.body?.status }));
   });
 
   // UC2 / US1: só a Product Owner aciona a priorização por IA.
   app.post('/api/backlog/ai-prioritize', auth, requireRole(Role.PRODUCT_OWNER), async (req, res) => {
     res.json(await prioritizeBacklog.execute());
+  });
+
+  // UC8 / US8: milestones do Roadmap. Qualquer utilizador autenticado vê; só a PO cria e associa.
+  app.get('/api/milestones', auth, async (req, res) => {
+    res.json(await listMilestones.execute());
+  });
+
+  app.post('/api/milestones', auth, requireRole(Role.PRODUCT_OWNER), async (req, res) => {
+    res.status(201).json(await createMilestone.execute(req.body ?? {}));
+  });
+
+  app.post('/api/milestones/:id/features', auth, requireRole(Role.PRODUCT_OWNER), async (req, res) => {
+    const milestoneId = uuidParam(req.params.id);
+    const featureId = req.body?.featureId;
+    if (!isUuid(featureId)) throw new ValidationError({ featureId: 'inválido' });
+    res.json(await assignToMilestone.execute({ milestoneId, featureId }));
+  });
+
+  // UC7 / US7: comentários numa funcionalidade (developer, Product Owner e Scrum Master).
+  app.get('/api/features/:id/comments', auth, requireRole(...COMMENTERS), async (req, res) => {
+    res.json(await listComments.execute({ featureId: uuidParam(req.params.id) }));
+  });
+
+  app.post('/api/features/:id/comments', auth, requireRole(...COMMENTERS), async (req, res) => {
+    const comment = await addComment.execute({
+      featureId: uuidParam(req.params.id),
+      authorId: req.user.sub,
+      text: req.body?.text,
+    });
+    res.status(201).json(comment);
   });
 
   if (enableDevTokens) {
@@ -69,6 +126,7 @@ export function createApp({
   app.use((err, req, res, next) => {
     if (err instanceof ValidationError) return res.status(400).json({ error: 'VALIDATION', fields: err.fields });
     if (err instanceof DuplicateError) return res.status(409).json({ error: 'DUPLICATE', duplicates: err.duplicates });
+    if (err instanceof InvalidStateError) return res.status(409).json({ error: 'INVALID_STATE', message: err.message });
     if (err instanceof NotFoundError) return res.status(404).json({ error: 'NOT_FOUND' });
     if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'BAD_JSON' });
     console.error(err);

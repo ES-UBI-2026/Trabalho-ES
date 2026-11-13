@@ -24,6 +24,16 @@ export class InMemoryFeatureRepository {
     }
   }
 
+  async updateStatus(id, status) {
+    const f = this.#features.get(id);
+    if (f) f.status = status;
+  }
+
+  async setMilestone(featureId, milestoneId) {
+    const f = this.#features.get(featureId);
+    if (f) f.milestoneId = milestoneId;
+  }
+
   async hasVoted(featureId, userId) {
     return this.#votes.get(featureId)?.has(userId) ?? false;
   }

@@ -11,6 +11,7 @@ const toFeature = (r) => ({
   createdAt: r.created_at,
   startedAt: r.started_at,
   completedAt: r.completed_at,
+  milestoneId: r.milestone_id,
 });
 
 // Mesma interface do InMemoryFeatureRepository.
@@ -70,6 +71,24 @@ export class PostgresFeatureRepository {
         ]);
       }
     });
+  }
+
+  // Muda o estado e regista a transição (base do Lead Time e do Cycle Time).
+  async updateStatus(id, status) {
+    await this.#inTransaction(async (client) => {
+      const { rows } = await client.query('SELECT status FROM features WHERE id = $1 FOR UPDATE', [id]);
+      if (!rows[0]) return;
+      await client.query('UPDATE features SET status = $2 WHERE id = $1', [id, status]);
+      await client.query('INSERT INTO state_transition_logs (feature_id, from_state, to_state) VALUES ($1, $2, $3)', [
+        id,
+        rows[0].status,
+        status,
+      ]);
+    });
+  }
+
+  async setMilestone(featureId, milestoneId) {
+    await this.pool.query('UPDATE features SET milestone_id = $2 WHERE id = $1', [featureId, milestoneId]);
   }
 
   async hasVoted(featureId, userId) {

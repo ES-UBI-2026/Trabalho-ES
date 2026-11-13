@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { VoteFeature } from '../src/usecases/VoteFeature.js';
 import { SubmitFeature } from '../src/usecases/SubmitFeature.js';
 import { InMemoryFeatureRepository } from '../src/infrastructure/InMemoryFeatureRepository.js';
-import { NotFoundError } from '../src/domain/errors.js';
+import { InvalidStateError, NotFoundError } from '../src/domain/errors.js';
+import { FeatureStatus } from '../src/domain/enums.js';
 
 async function setup() {
   const repo = new InMemoryFeatureRepository();
@@ -28,6 +29,22 @@ test('US5 CA2: o mesmo utilizador votar de novo retira o voto', async () => {
   const res = await vote.execute({ featureId: feature.id, userId: 'ana' });
   assert.deepEqual(res, { featureId: feature.id, votes: 0, voted: false });
   assert.equal(await repo.hasVoted(feature.id, 'ana'), false);
+});
+
+test('um pedido rejeitado não aceita votos nem a retirada deles', async () => {
+  const { repo, feature, vote } = await setup();
+  await vote.execute({ featureId: feature.id, userId: 'ana' });
+  await repo.updateStatus(feature.id, FeatureStatus.REJEITADO);
+
+  await assert.rejects(vote.execute({ featureId: feature.id, userId: 'rui' }), InvalidStateError);
+  await assert.rejects(vote.execute({ featureId: feature.id, userId: 'ana' }), InvalidStateError);
+  assert.equal(await repo.countVotes(feature.id), 1);
+});
+
+test('pedidos aprovados continuam a aceitar votos', async () => {
+  const { repo, feature, vote } = await setup();
+  await repo.updateStatus(feature.id, FeatureStatus.APROVADO);
+  assert.equal((await vote.execute({ featureId: feature.id, userId: 'ana' })).votes, 1);
 });
 
 test('votar numa funcionalidade inexistente lança NotFoundError', async () => {

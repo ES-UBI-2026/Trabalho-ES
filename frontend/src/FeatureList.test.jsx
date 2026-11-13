@@ -51,6 +51,19 @@ test('US5 CA1 e CA2: votar atualiza o contador e votar de novo retira o voto', a
   expect(removed.textContent).toContain('3');
 });
 
+test('um pedido rejeitado mostra os votos mas não deixa votar', async () => {
+  const api = {
+    listFeatures: vi.fn().mockResolvedValue({
+      status: 200,
+      body: [feature({ id: 'a', title: 'Modo escuro', votes: 2, status: 'REJEITADO' }), feature({ id: 'b', title: 'Exportar PDF' })],
+    }),
+  };
+  render(<FeatureList api={api} />);
+
+  expect((await screen.findByRole('button', { name: 'Votar em Modo escuro' })).disabled).toBe(true);
+  expect(screen.getByRole('button', { name: 'Votar em Exportar PDF' }).disabled).toBe(false);
+});
+
 test('uma falha ao votar mostra uma mensagem', async () => {
   const user = userEvent.setup();
   const api = {

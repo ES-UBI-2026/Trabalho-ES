@@ -30,6 +30,7 @@ export function createFeatureRequest(
     priorityScore: 0,
     effort: null,
     impact: null,
+    milestoneId: null, // no máximo uma milestone (US8)
     createdAt: now,
     startedAt: null, // preenchido ao passar a EM_DESENVOLVIMENTO (início do Cycle Time)
     completedAt: null, // preenchido ao passar a CONCLUIDA

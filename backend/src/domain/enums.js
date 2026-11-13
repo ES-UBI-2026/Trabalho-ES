@@ -7,10 +7,19 @@ export const FeatureStatus = Object.freeze({
   CONCLUIDA: 'CONCLUIDA',
 });
 
+// Categoria (uma por pedido) e tags (várias) do ecrã "Submeter" do protótipo (M2).
 export const FeatureCategory = Object.freeze({
-  IDEA: 'IDEA',
-  ENHANCEMENT: 'ENHANCEMENT',
-  BUG: 'BUG',
+  INTERFACE: 'INTERFACE',
+  SECURITY: 'SECURITY',
+  INTEGRATIONS: 'INTEGRATIONS',
+  REPORTS: 'REPORTS',
+});
+
+export const FeatureTag = Object.freeze({
+  UI: 'UI',
+  ACCESSIBILITY: 'ACCESSIBILITY',
+  MOBILE: 'MOBILE',
+  PERFORMANCE: 'PERFORMANCE',
 });
 
 // Perfis da arquitetura (JWT + RBAC): P1 a P4.

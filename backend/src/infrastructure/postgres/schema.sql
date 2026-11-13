@@ -49,3 +49,22 @@ CREATE TABLE IF NOT EXISTS comments (
   text TEXT NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Alinhamento com o protótipo (Sprint 4): tags, motivo da rejeição e nome do autor dos comentários.
+ALTER TABLE features ADD COLUMN IF NOT EXISTS tags TEXT[] NOT NULL DEFAULT '{}';
+ALTER TABLE features ADD COLUMN IF NOT EXISTS decision_note TEXT;
+ALTER TABLE comments ADD COLUMN IF NOT EXISTS author_name TEXT;
+
+-- As categorias antigas (ideia, melhoria, bug) passam à categoria por omissão.
+UPDATE features SET category = 'INTERFACE' WHERE category IN ('IDEA', 'ENHANCEMENT', 'BUG');
+
+-- Contas (ecrãs "Entrar" e "Criar conta"): a palavra-passe guarda-se com scrypt, nunca em claro.
+CREATE TABLE IF NOT EXISTS users (
+  id UUID PRIMARY KEY,
+  name VARCHAR(100) NOT NULL,
+  email VARCHAR(254) NOT NULL,
+  password_hash TEXT NOT NULL,
+  role VARCHAR(30) NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS users_email_key ON users (lower(email));

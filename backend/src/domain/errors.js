@@ -28,3 +28,19 @@ export class InvalidStateError extends Error {
     this.name = 'InvalidStateError';
   }
 }
+
+// Ecrã "Criar conta": o email já tem conta.
+export class EmailTakenError extends Error {
+  constructor() {
+    super('Já existe uma conta com este email');
+    this.name = 'EmailTakenError';
+  }
+}
+
+// Ecrã "Entrar": mensagem única para email ou palavra-passe errados (não revela qual dos dois falhou).
+export class InvalidCredentialsError extends Error {
+  constructor() {
+    super('Email ou palavra-passe incorretos');
+    this.name = 'InvalidCredentialsError';
+  }
+}

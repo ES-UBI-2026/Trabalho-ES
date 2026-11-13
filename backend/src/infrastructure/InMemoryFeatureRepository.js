@@ -24,9 +24,9 @@ export class InMemoryFeatureRepository {
     }
   }
 
-  async updateStatus(id, status) {
+  async updateStatus(id, status, decisionNote = null) {
     const f = this.#features.get(id);
-    if (f) f.status = status;
+    if (f) Object.assign(f, { status, decisionNote });
   }
 
   async setMilestone(featureId, milestoneId) {

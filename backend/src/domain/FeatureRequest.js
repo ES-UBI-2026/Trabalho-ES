@@ -1,14 +1,17 @@
 import { randomUUID } from 'node:crypto';
-import { FeatureStatus, FeatureCategory } from './enums.js';
+import { FeatureStatus, FeatureCategory, FeatureTag } from './enums.js';
 import { ValidationError } from './errors.js';
 
 export const MAX_TITLE = 100;
 export const MAX_DESCRIPTION = 500;
 
+const validTags = (tags) =>
+  Array.isArray(tags) && new Set(tags).size === tags.length && tags.every((t) => Object.values(FeatureTag).includes(t));
+
 // US2 CA1/CA2: título e descrição são obrigatórios; o pedido nasce EM_ANALISE.
 // effort e impact NÃO vêm do cliente: são estimados pela IA (US1) ou ajustados pela PO.
 export function createFeatureRequest(
-  { title, description, category = FeatureCategory.IDEA, submitterId },
+  { title, description, category = FeatureCategory.INTERFACE, tags = [], submitterId },
   now = new Date(),
 ) {
   const t = typeof title === 'string' ? title.trim() : '';
@@ -19,6 +22,7 @@ export function createFeatureRequest(
   if (!d) fields.description = 'obrigatório';
   else if (d.length > MAX_DESCRIPTION) fields.description = `máximo ${MAX_DESCRIPTION} caracteres`;
   if (!Object.values(FeatureCategory).includes(category)) fields.category = 'inválida';
+  if (!validTags(tags)) fields.tags = 'inválidas';
   if (Object.keys(fields).length) throw new ValidationError(fields);
 
   return {
@@ -26,7 +30,9 @@ export function createFeatureRequest(
     title: t,
     description: d,
     category,
+    tags,
     status: FeatureStatus.EM_ANALISE,
+    decisionNote: null, // motivo da rejeição, mostrado ao cliente em "Os meus pedidos" (M11)
     priorityScore: 0,
     effort: null,
     impact: null,

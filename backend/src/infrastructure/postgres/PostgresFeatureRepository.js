@@ -3,7 +3,9 @@ const toFeature = (r) => ({
   title: r.title,
   description: r.description,
   category: r.category,
+  tags: r.tags ?? [],
   status: r.status,
+  decisionNote: r.decision_note ?? null,
   priorityScore: r.priority_score,
   effort: r.effort,
   impact: r.impact,
@@ -38,9 +40,9 @@ export class PostgresFeatureRepository {
   async add(f) {
     await this.#inTransaction(async (client) => {
       await client.query(
-        `INSERT INTO features (id, title, description, category, status, priority_score, effort, impact, submitter_id, created_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
-        [f.id, f.title, f.description, f.category, f.status, f.priorityScore, f.effort, f.impact, f.submitterId, f.createdAt],
+        `INSERT INTO features (id, title, description, category, tags, status, priority_score, effort, impact, submitter_id, created_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+        [f.id, f.title, f.description, f.category, f.tags, f.status, f.priorityScore, f.effort, f.impact, f.submitterId, f.createdAt],
       );
       await client.query(
         'INSERT INTO state_transition_logs (feature_id, from_state, to_state, changed_at) VALUES ($1, NULL, $2, $3)',
@@ -74,11 +76,11 @@ export class PostgresFeatureRepository {
   }
 
   // Muda o estado e regista a transição (base do Lead Time e do Cycle Time).
-  async updateStatus(id, status) {
+  async updateStatus(id, status, decisionNote = null) {
     await this.#inTransaction(async (client) => {
       const { rows } = await client.query('SELECT status FROM features WHERE id = $1 FOR UPDATE', [id]);
       if (!rows[0]) return;
-      await client.query('UPDATE features SET status = $2 WHERE id = $1', [id, status]);
+      await client.query('UPDATE features SET status = $2, decision_note = $3 WHERE id = $1', [id, status, decisionNote]);
       await client.query('INSERT INTO state_transition_logs (feature_id, from_state, to_state) VALUES ($1, $2, $3)', [
         id,
         rows[0].status,

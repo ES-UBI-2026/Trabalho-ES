@@ -8,9 +8,9 @@ export class AddComment {
     this.features = featureRepository;
   }
 
-  async execute({ featureId, authorId, text }) {
+  async execute({ featureId, authorId, authorName, text }) {
     if (!(await this.features.findById(featureId))) throw new NotFoundError('Funcionalidade não encontrada');
-    const comment = createComment({ featureId, authorId, text });
+    const comment = createComment({ featureId, authorId, authorName, text });
     await this.comments.add(comment);
     return comment;
   }

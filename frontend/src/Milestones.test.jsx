@@ -1,112 +1,122 @@
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { vi, test, expect } from 'vitest';
 import Milestones from './Milestones.jsx';
 
+const feature = (over) => ({ id: 'x', title: 'T', status: 'APROVADO', milestoneId: null, effort: 5, createdAt: '2026-11-01T10:00:00Z', ...over });
 const milestone = (over) => ({ id: 'm1', title: 'Release 1.2', releaseDate: '2026-12-15', progress: 0, features: [], ...over });
-const feature = (over) => ({ id: 'f1', title: 'Modo escuro', status: 'APROVADO', milestoneId: null, votes: 0, ...over });
-const ok = (body) => ({ status: 200, body });
-const apiWith = (over = {}) => ({
-  listMilestones: vi.fn().mockResolvedValue(ok([])),
-  listFeatures: vi.fn().mockResolvedValue(ok([])),
-  createMilestone: vi.fn(),
-  assignToMilestone: vi.fn(),
-  ...over,
+const apiWith = (milestones, features, extra = {}) => ({
+  listMilestones: vi.fn().mockResolvedValue({ status: 200, body: milestones }),
+  listFeatures: vi.fn().mockResolvedValue({ status: 200, body: features }),
+  ...extra,
 });
+const column = (heading) => screen.getByText(heading).closest('.col-head').parentElement;
 
-test('sem milestones sugere criar uma', async () => {
-  render(<Milestones api={apiWith()} />);
-  expect(await screen.findByText(/Ainda não há milestones/)).toBeTruthy();
-});
-
-test('mostra cada milestone com a data, o progresso e as funcionalidades', async () => {
-  const api = apiWith({
-    listMilestones: vi.fn().mockResolvedValue(ok([milestone({ progress: 50, features: [{ id: 'f9', title: 'API de votos', status: 'CONCLUIDA' }] })])),
-  });
+test('mostra "Sem milestone" e cada milestone com a data e os pontos', async () => {
+  const api = apiWith(
+    [milestone({ progress: 0 }), milestone({ id: 'm2', title: 'Release 1.3', releaseDate: '2027-02-28' })],
+    [
+      feature({ id: 'a', title: 'Autenticação 2FA', effort: 8 }),
+      feature({ id: 'b', title: 'Exportar relatórios PDF', effort: 5 }),
+      feature({ id: 'c', title: 'Modo escuro', effort: 5, milestoneId: 'm1' }),
+    ],
+  );
   render(<Milestones api={api} />);
 
-  expect(await screen.findByText('Release 1.2')).toBeTruthy();
-  expect(screen.getByText('Release 15/12/2026 · 50% concluída')).toBeTruthy();
-  expect(screen.getByText('API de votos')).toBeTruthy();
-  expect(screen.getByText('Concluída')).toBeTruthy();
+  await screen.findByText('Sem milestone');
+  const free = within(column('Sem milestone'));
+  expect(free.getByText('13 pts')).toBeTruthy();
+  expect(free.getByText('Autenticação 2FA')).toBeTruthy();
+
+  const release = within(column('Release 1.2'));
+  expect(release.getByText('Modo escuro')).toBeTruthy();
+  expect(release.getByText(/5 pts/)).toBeTruthy();
+  expect(within(column('Release 1.3')).getByText('Sem funcionalidades')).toBeTruthy();
 });
 
-test('US8 CA1: com título e data a milestone é criada e aparece', async () => {
+test('só as funcionalidades aprovadas e sem milestone aparecem em "Sem milestone"', async () => {
+  const api = apiWith([], [feature({ id: 'a', title: 'Aprovada' }), feature({ id: 'b', title: 'Em análise', status: 'EM_ANALISE' })]);
+  render(<Milestones api={api} />);
+
+  expect(await screen.findByText('Aprovada')).toBeTruthy();
+  expect(screen.queryByText('Em análise')).toBeNull();
+  expect(screen.getByText('Ainda não há milestones. Crie uma para agrupar funcionalidades.')).toBeTruthy();
+});
+
+test('US8 CA1: "Nova milestone" abre o formulário e cria a milestone com título e data', async () => {
   const user = userEvent.setup();
-  const api = apiWith({
-    listMilestones: vi.fn().mockResolvedValueOnce(ok([])).mockResolvedValueOnce(ok([milestone()])),
-    createMilestone: vi.fn().mockResolvedValue({ status: 201, body: milestone() }),
-  });
+  const api = apiWith([], [], { createMilestone: vi.fn().mockResolvedValue({ status: 201, body: milestone() }) });
   render(<Milestones api={api} />);
 
-  await user.type(await screen.findByLabelText('Título'), 'Release 1.2');
-  fireEvent.change(screen.getByLabelText('Data de release'), { target: { value: '2026-12-15' } });
+  await user.click(await screen.findByRole('button', { name: 'Nova milestone' }));
+  await user.type(screen.getByLabelText('Título'), 'Release 1.2');
+  await user.type(screen.getByLabelText('Data de release'), '2026-12-15');
   await user.click(screen.getByRole('button', { name: 'Criar milestone' }));
 
   expect(api.createMilestone).toHaveBeenCalledWith({ title: 'Release 1.2', releaseDate: '2026-12-15' });
-  expect(await screen.findByText('Release 1.2')).toBeTruthy();
-  expect(screen.getByLabelText('Título').value).toBe('');
+  expect(api.listMilestones).toHaveBeenCalledTimes(2); // recarrega para mostrar a nova milestone
+  expect(screen.queryByLabelText('Título')).toBeNull(); // o formulário fecha
 });
 
-test('US8 CA1: sem título e data mostra os erros e não cria', async () => {
+test('US8 CA1: título ou data em falta mostram o erro', async () => {
   const user = userEvent.setup();
-  const api = apiWith({
-    createMilestone: vi.fn().mockResolvedValue({ status: 400, body: { error: 'VALIDATION', fields: { title: 'obrigatório', releaseDate: 'obrigatória' } } }),
-  });
+  const api = apiWith([], [], { createMilestone: vi.fn().mockResolvedValue({ status: 400, body: { fields: { title: 'obrigatório', releaseDate: 'obrigatória' } } }) });
   render(<Milestones api={api} />);
 
-  await user.click(await screen.findByRole('button', { name: 'Criar milestone' }));
+  await user.click(await screen.findByRole('button', { name: 'Nova milestone' }));
+  await user.click(screen.getByRole('button', { name: 'Criar milestone' }));
 
   expect(await screen.findByText('O título é obrigatório.')).toBeTruthy();
   expect(screen.getByText('A data de release é obrigatória.')).toBeTruthy();
 });
 
-test('US8 CA2: só as funcionalidades aprovadas e sem milestone podem ser associadas', async () => {
-  const api = apiWith({
-    listMilestones: vi.fn().mockResolvedValue(ok([milestone()])),
-    listFeatures: vi.fn().mockResolvedValue(
-      ok([
-        feature(),
-        feature({ id: 'f2', title: 'Pedido pendente', status: 'EM_ANALISE' }),
-        feature({ id: 'f3', title: 'Já agrupada', milestoneId: 'm1' }),
-      ]),
-    ),
-  });
-  render(<Milestones api={api} />);
-
-  expect(await screen.findByLabelText('Milestone de Modo escuro')).toBeTruthy();
-  expect(screen.queryByLabelText('Milestone de Pedido pendente')).toBeNull();
-  expect(screen.queryByLabelText('Milestone de Já agrupada')).toBeNull();
-});
-
-test('US8 CA2: escolher a milestone e associar agrupa a funcionalidade', async () => {
+test('US8 CA2: escolher uma funcionalidade e a milestone de destino associa-as e recarrega o progresso', async () => {
   const user = userEvent.setup();
-  const api = apiWith({
-    listMilestones: vi.fn().mockResolvedValue(ok([milestone()])),
-    listFeatures: vi
-      .fn()
-      .mockResolvedValueOnce(ok([feature()]))
-      .mockResolvedValueOnce(ok([feature({ milestoneId: 'm1' })])),
-    assignToMilestone: vi.fn().mockResolvedValue({ status: 200, body: {} }),
-  });
+  const api = apiWith([milestone()], [feature({ id: 'a', title: 'Autenticação 2FA', effort: 8 })], { assignToMilestone: vi.fn().mockResolvedValue({ status: 200, body: {} }) });
   render(<Milestones api={api} />);
 
-  const associate = await screen.findByRole('button', { name: 'Associar Modo escuro' });
-  expect(associate.disabled).toBe(true);
-  await user.selectOptions(screen.getByLabelText('Milestone de Modo escuro'), 'm1');
-  await user.click(associate);
+  expect(await screen.findByText('Selecione uma funcionalidade para a mover.')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Mover para Release 1.2' })).toBeNull(); // só aparece com uma escolhida
 
-  expect(api.assignToMilestone).toHaveBeenCalledWith('m1', 'f1');
-  expect(await screen.findByText('Não há funcionalidades aprovadas por associar.')).toBeTruthy();
+  await user.click(screen.getByRole('button', { name: /Autenticação 2FA/ }));
+  expect(screen.getByText('Escolha a milestone de destino de “Autenticação 2FA”.')).toBeTruthy();
+  await user.click(screen.getByRole('button', { name: 'Mover para Release 1.2' }));
+
+  expect(api.assignToMilestone).toHaveBeenCalledWith('m1', 'a');
   expect(api.listMilestones).toHaveBeenCalledTimes(2);
+  expect(api.listFeatures).toHaveBeenCalledTimes(2);
 });
 
-test('erro ao carregar mostra a mensagem e permite tentar de novo', async () => {
+test('clicar outra vez na funcionalidade escolhida desfaz a escolha', async () => {
   const user = userEvent.setup();
-  const api = apiWith({ listMilestones: vi.fn().mockResolvedValueOnce({ status: 500, body: null }).mockResolvedValue(ok([])) });
+  render(<Milestones api={apiWith([milestone()], [feature({ id: 'a', title: 'Autenticação 2FA' })])} />);
+
+  const item = await screen.findByRole('button', { name: /Autenticação 2FA/ });
+  await user.click(item);
+  expect(item.getAttribute('aria-pressed')).toBe('true');
+  await user.click(item);
+  expect(item.getAttribute('aria-pressed')).toBe('false');
+});
+
+test('uma falha ao mover mostra uma mensagem', async () => {
+  const user = userEvent.setup();
+  const api = apiWith([milestone()], [feature({ id: 'a', title: 'Autenticação 2FA' })], { assignToMilestone: vi.fn().mockResolvedValue({ status: 500, body: null }) });
+  render(<Milestones api={api} />);
+
+  await user.click(await screen.findByRole('button', { name: /Autenticação 2FA/ }));
+  await user.click(screen.getByRole('button', { name: 'Mover para Release 1.2' }));
+
+  expect(await screen.findByText('Não foi possível guardar. Tente novamente.')).toBeTruthy();
+});
+
+test('erro ao carregar permite tentar de novo', async () => {
+  const user = userEvent.setup();
+  const api = {
+    listMilestones: vi.fn().mockResolvedValueOnce({ status: 500, body: null }).mockResolvedValue({ status: 200, body: [] }),
+    listFeatures: vi.fn().mockResolvedValue({ status: 200, body: [] }),
+  };
   render(<Milestones api={api} />);
 
   await user.click(await screen.findByRole('button', { name: 'Tentar novamente' }));
-
-  expect(await screen.findByText(/Ainda não há milestones/)).toBeTruthy();
+  expect(await screen.findByRole('heading', { name: 'Milestones' })).toBeTruthy();
 });

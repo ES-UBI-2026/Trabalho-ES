@@ -1,8 +1,8 @@
-import { STATUS_LABEL } from './labels.js';
+import { STATUS_LABEL, matchesQuery } from './labels.js';
 import { useFeatures } from './useFeatures.js';
 
-// O developer vê as funcionalidades e abre os comentários de cada uma (UC7 / US7).
-export default function DeveloperFeatures({ api, onOpenComments }) {
+// Backlog do developer e do Scrum Master: veem os pedidos e abrem o detalhe, onde comentam (UC7 / US7).
+export default function DeveloperFeatures({ api, query = '', onQuery, onOpen }) {
   const { items, error, reload } = useFeatures(api);
 
   if (error) {
@@ -16,25 +16,39 @@ export default function DeveloperFeatures({ api, onOpenComments }) {
     );
   }
   if (items === null) return <p className="state">A carregar funcionalidades…</p>;
-  if (items.length === 0) return <p className="state">Ainda não há funcionalidades.</p>;
 
+  const visible = items.filter((f) => matchesQuery(f, query));
   return (
     <section>
-      <h2>Funcionalidades</h2>
-      <ul className="cards">
-        {items.map((f) => (
-          <li key={f.id} className="card">
-            <div className="card-body">
-              <strong>{f.title}</strong>
-              <p className="muted">{f.description}</p>
-              <span className="badge">{STATUS_LABEL[f.status] ?? f.status}</span>
-            </div>
-            <button type="button" aria-label={`Comentários de ${f.title}`} onClick={() => onOpenComments(f)}>
-              Comentários
-            </button>
-          </li>
-        ))}
-      </ul>
+      <h2>Backlog</h2>
+      {items.length === 0 ? (
+        <div className="state">
+          <p>Ainda não há pedidos.</p>
+        </div>
+      ) : visible.length === 0 ? (
+        <div className="state">
+          <p>Nada encontrado para “{query.trim()}”</p>
+          <p className="muted">Tente outros termos ou remova os filtros.</p>
+          <button type="button" onClick={() => onQuery('')}>
+            Limpar filtros
+          </button>
+        </div>
+      ) : (
+        <ul className="rows">
+          {visible.map((f) => (
+            <li key={f.id}>
+              <div className="body">
+                <strong>{f.title}</strong>
+                <p className="muted">{f.description}</p>
+                <span className={`status status-${f.status}`}>{STATUS_LABEL[f.status] ?? f.status}</span>
+              </div>
+              <button type="button" aria-label={`Abrir ${f.title}`} onClick={() => onOpen(f)}>
+                Abrir
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
     </section>
   );
 }

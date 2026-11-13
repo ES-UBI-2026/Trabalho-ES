@@ -1,120 +1,109 @@
-import { useEffect, useMemo, useState } from 'react';
-import { fetchDevToken, makeApi } from './api.js';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { makeApi } from './api.js';
+import AuthScreens from './Auth.jsx';
 import DeveloperFeatures from './DeveloperFeatures.jsx';
 import FeatureComments from './FeatureComments.jsx';
 import FeatureList from './FeatureList.jsx';
 import Milestones from './Milestones.jsx';
+import MyRequests from './MyRequests.jsx';
 import ProductBacklog from './ProductBacklog.jsx';
+import Sidebar from './Sidebar.jsx';
 import SubmitFeatureForm from './SubmitFeatureForm.jsx';
+import { clearSession, loadSession, saveSession } from './session.js';
 
-// shortcut: utilizadores de desenvolvimento, um por perfil (e dois clientes para ver o voto por utilizador); trocar pelo login real.
-const DEV_USERS = [
-  { id: 'helena', label: 'Helena (Customer)', role: 'CUSTOMER' },
-  { id: 'rui', label: 'Rui (Customer)', role: 'CUSTOMER' },
-  { id: 'sofia', label: 'Sofia (Product Owner)', role: 'PRODUCT_OWNER' },
-  { id: 'tiago', label: 'Tiago (Developer)', role: 'SOFTWARE_DEVELOPER' },
+// Customer: telemóvel com barra inferior (M5, M2, M11). Os outros perfis: desktop com sidebar.
+const CUSTOMER_NAV = [
+  { id: 'list', label: 'Pedidos' },
+  { id: 'submit', label: 'Submeter' },
+  { id: 'mine', label: 'Os meus' },
 ];
 
-// Secções de cada perfil (a primeira abre por omissão).
-const TABS = {
-  CUSTOMER: [
-    { id: 'list', label: 'Pedidos' },
-    { id: 'submit', label: 'Submeter' },
-  ],
-  PRODUCT_OWNER: [
-    { id: 'backlog', label: 'Backlog' },
-    { id: 'milestones', label: 'Milestones' },
-  ],
-  SOFTWARE_DEVELOPER: [{ id: 'features', label: 'Funcionalidades' }],
-};
+const isTyping = (el) => /^(INPUT|TEXTAREA|SELECT)$/.test(el?.tagName) || el?.isContentEditable;
 
-export default function App() {
-  const [userId, setUserId] = useState(DEV_USERS[0].id);
-  const [token, setToken] = useState(null);
-  const [connectError, setConnectError] = useState(false);
-  const user = DEV_USERS.find((u) => u.id === userId);
-  const tabs = TABS[user.role];
-  const [tab, setTab] = useState(tabs[0].id);
-  const [detail, setDetail] = useState(null); // pedido aberto nos comentários
+function CustomerPortal({ api, user, onLogout }) {
+  const [page, setPage] = useState('list');
+  const [query, setQuery] = useState('');
+  return (
+    <div className="mobile">
+      <button type="button" className="avatar" aria-label={`Sair (${user.name})`} title={`Sair (${user.name})`} onClick={onLogout}>
+        {user.name.charAt(0).toUpperCase()}
+      </button>
+      <main>
+        {page === 'list' && <FeatureList api={api} canVote searchBox query={query} onQuery={setQuery} />}
+        {page === 'submit' && <SubmitFeatureForm api={api} onViewMine={() => setPage('mine')} />}
+        {page === 'mine' && <MyRequests api={api} onNew={() => setPage('submit')} />}
+      </main>
+      <nav className="mobile-nav" aria-label="Secções">
+        {CUSTOMER_NAV.map((item) => (
+          <button key={item.id} type="button" aria-current={page === item.id ? 'page' : undefined} onClick={() => setPage(item.id)}>
+            {item.label}
+          </button>
+        ))}
+      </nav>
+    </div>
+  );
+}
 
+function StaffPortal({ api, user, onLogout }) {
+  const [page, setPage] = useState('backlog');
+  const [detail, setDetail] = useState(null); // pedido aberto no detalhe (M7)
+  const [query, setQuery] = useState('');
+  const searchRef = useRef(null);
+
+  // "/" põe o foco na pesquisa, como indica o protótipo.
   useEffect(() => {
-    let cancelled = false;
-    setToken(null);
-    setConnectError(false);
-    setTab(TABS[user.role][0].id);
-    setDetail(null);
-    fetchDevToken(user.role, user.id)
-      .then(({ status, body }) => {
-        if (cancelled) return;
-        if (status === 200) setToken(body.token);
-        else setConnectError(true);
-      })
-      .catch(() => !cancelled && setConnectError(true));
-    return () => {
-      cancelled = true;
+    const onKey = (e) => {
+      if (e.key === '/' && !isTyping(e.target)) {
+        e.preventDefault();
+        searchRef.current?.focus();
+      }
     };
-  }, [user.id, user.role]);
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, []);
 
-  const api = useMemo(() => (token ? makeApi(token) : null), [token]);
-
-  const selectTab = (id) => {
-    setTab(id);
+  const navigate = (id) => {
+    setPage(id);
     setDetail(null);
   };
 
   function screen() {
-    if (detail) return <FeatureComments api={api} feature={detail} onBack={() => setDetail(null)} />;
-    switch (tab) {
-      case 'list':
-        return <FeatureList api={api} />;
-      case 'submit':
-        return <SubmitFeatureForm api={api} onViewList={() => selectTab('list')} />;
-      case 'backlog':
-        return <ProductBacklog api={api} onOpenComments={setDetail} />;
-      case 'milestones':
-        return <Milestones api={api} />;
-      case 'features':
-        return <DeveloperFeatures api={api} onOpenComments={setDetail} />;
-      default:
-        return null;
-    }
+    if (detail) return <FeatureComments api={api} feature={detail} backLabel={page === 'portal' ? 'Portal de pedidos' : 'Backlog'} onBack={() => setDetail(null)} />;
+    if (page === 'milestones') return <Milestones api={api} />;
+    if (page === 'portal') return <FeatureList api={api} title="Portal de pedidos" canVote={false} query={query} onQuery={setQuery} />;
+    return user.role === 'PRODUCT_OWNER' ? (
+      <ProductBacklog api={api} query={query} onQuery={setQuery} onOpen={setDetail} />
+    ) : (
+      <DeveloperFeatures api={api} query={query} onQuery={setQuery} onOpen={setDetail} />
+    );
   }
 
   return (
-    <div className={user.role === 'CUSTOMER' ? 'app' : 'app app-wide'}>
-      <header>
-        <h1>RoadFlow</h1>
-        <label className="dev-user">
-          <span className="sr-only">Utilizador de desenvolvimento</span>
-          <select value={userId} onChange={(e) => setUserId(e.target.value)}>
-            {DEV_USERS.map((u) => (
-              <option key={u.id} value={u.id}>
-                {u.label}
-              </option>
-            ))}
-          </select>
-        </label>
-      </header>
-
-      <main>
-        {connectError && (
-          <p className="error" role="alert">
-            Não foi possível ligar à API. Confirme que o backend está a correr (<code>npm run dev</code> na pasta backend).
-          </p>
-        )}
-        {!connectError && !api && <p className="state">A ligar…</p>}
-        {api && screen()}
-      </main>
-
-      {tabs.length > 1 && (
-        <nav aria-label="Secções">
-          {tabs.map((t) => (
-            <button key={t.id} type="button" aria-current={tab === t.id} onClick={() => selectTab(t.id)}>
-              {t.label}
-            </button>
-          ))}
-        </nav>
-      )}
+    <div className="shell">
+      <Sidebar user={user} page={detail ? 'backlog' : page} onNavigate={navigate} query={query} onQuery={setQuery} searchRef={searchRef} onLogout={onLogout} />
+      <main className="content">{screen()}</main>
     </div>
   );
+}
+
+export default function App() {
+  const [session, setSession] = useState(loadSession);
+  const logout = useCallback(() => {
+    clearSession();
+    setSession(null);
+  }, []);
+  const api = useMemo(() => (session ? makeApi(session.token, logout) : null), [session, logout]);
+
+  if (!session) {
+    return (
+      <AuthScreens
+        onSession={(next, remember) => {
+          saveSession(next, remember);
+          setSession(next);
+        }}
+      />
+    );
+  }
+  const Portal = session.user.role === 'CUSTOMER' ? CustomerPortal : StaffPortal;
+  return <Portal key={session.user.id} api={api} user={session.user} onLogout={logout} />;
 }

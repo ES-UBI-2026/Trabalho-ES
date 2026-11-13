@@ -1,25 +1,29 @@
 import { useState } from 'react';
-import { STATUS_LABEL } from './labels.js';
+import { points } from './labels.js';
 import { useFeatures, useList } from './useFeatures.js';
 
-const formatDate = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString('pt-PT');
+const MONTHS = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
+// "15 Dez", como no protótipo (a data vem como AAAA-MM-DD).
+const shortDate = (iso) => `${Number(iso.slice(8, 10))} ${MONTHS[Number(iso.slice(5, 7)) - 1]}`;
+const sumPoints = (features) => features.reduce((total, f) => total + (f.effort ?? 0), 0);
 
 function fieldMessage(field, serverMessage) {
   if (field === 'title') return serverMessage === 'obrigatório' ? 'O título é obrigatório.' : `Título: ${serverMessage}.`;
   return serverMessage === 'obrigatória' ? 'A data de release é obrigatória.' : 'A data de release é inválida.';
 }
 
-// UC8 / US8: a PO cria milestones e agrupa nelas funcionalidades aprovadas.
-// shortcut: a associação é feita com uma lista de escolha em vez de arrastar e largar (wireframe M8).
+// UC8 / US8 (M8): a PO cria milestones e agrupa nelas funcionalidades aprovadas.
+// Como no protótipo, escolhe-se a funcionalidade e depois a milestone de destino (sem arrastar e largar).
 export default function Milestones({ api }) {
   const milestones = useList(api.listMilestones);
   const features = useFeatures(api);
+  const [selected, setSelected] = useState(null); // id da funcionalidade escolhida para mover
+  const [creating, setCreating] = useState(false);
   const [title, setTitle] = useState('');
   const [releaseDate, setReleaseDate] = useState('');
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
-  const [choice, setChoice] = useState({}); // id da funcionalidade -> id da milestone escolhida
 
   async function create(event) {
     event.preventDefault();
@@ -31,6 +35,7 @@ export default function Milestones({ api }) {
       if (status === 201) {
         setTitle('');
         setReleaseDate('');
+        setCreating(false);
         milestones.reload(); // US8 CA1: a milestone aparece no Roadmap
       } else if (status === 400 && body?.fields) {
         setErrors(body.fields);
@@ -44,11 +49,12 @@ export default function Milestones({ api }) {
     }
   }
 
-  async function assign(featureId) {
+  async function moveTo(milestoneId) {
     setFailed(false);
     try {
-      const { status } = await api.assignToMilestone(choice[featureId], featureId);
+      const { status } = await api.assignToMilestone(milestoneId, selected);
       if (status === 200) {
+        setSelected(null);
         milestones.reload(); // US8 CA2: a funcionalidade fica agrupada e o progresso atualiza
         features.reload();
       } else {
@@ -78,41 +84,51 @@ export default function Milestones({ api }) {
   if (milestones.items === null || features.items === null) return <p className="state">A carregar milestones…</p>;
 
   const unassigned = features.items.filter((f) => f.status === 'APROVADO' && !f.milestoneId);
+  const chosen = features.items.find((f) => f.id === selected);
+
+  const featureItem = (f) => (
+    <li key={f.id}>
+      <button type="button" className="item" aria-pressed={selected === f.id} onClick={() => setSelected(selected === f.id ? null : f.id)}>
+        <span>{f.title}</span>
+        <span className="pts">{f.effort ?? 0}</span>
+      </button>
+    </li>
+  );
 
   return (
     <section>
-      <h2>Milestones</h2>
-
-      <form noValidate className="inline-form" onSubmit={create}>
-        <div className="field">
-          <label htmlFor="milestone-title">Título</label>
-          <input
-            id="milestone-title"
-            value={title}
-            maxLength={100}
-            placeholder="Ex.: Release 1.2"
-            aria-invalid={Boolean(errors.title)}
-            onChange={(e) => setTitle(e.target.value)}
-          />
-          {errors.title && (
-            <p className="error" role="alert">
-              {fieldMessage('title', errors.title)}
-            </p>
-          )}
-        </div>
-        <div className="field">
-          <label htmlFor="milestone-date">Data de release</label>
-          <input id="milestone-date" type="date" value={releaseDate} aria-invalid={Boolean(errors.releaseDate)} onChange={(e) => setReleaseDate(e.target.value)} />
-          {errors.releaseDate && (
-            <p className="error" role="alert">
-              {fieldMessage('releaseDate', errors.releaseDate)}
-            </p>
-          )}
-        </div>
-        <button type="submit" className="primary" disabled={saving}>
-          Criar milestone
+      <div className="row between">
+        <h2>Milestones</h2>
+        <button type="button" className="primary" aria-expanded={creating} onClick={() => setCreating((c) => !c)}>
+          Nova milestone
         </button>
-      </form>
+      </div>
+
+      {creating && (
+        <form noValidate className="new-milestone" onSubmit={create}>
+          <div className="field">
+            <label htmlFor="milestone-title">Título</label>
+            <input id="milestone-title" value={title} maxLength={100} placeholder="Ex.: Release 1.2" aria-invalid={Boolean(errors.title)} onChange={(e) => setTitle(e.target.value)} />
+            {errors.title && (
+              <p className="error" role="alert">
+                {fieldMessage('title', errors.title)}
+              </p>
+            )}
+          </div>
+          <div className="field">
+            <label htmlFor="milestone-date">Data de release</label>
+            <input id="milestone-date" type="date" value={releaseDate} aria-invalid={Boolean(errors.releaseDate)} onChange={(e) => setReleaseDate(e.target.value)} />
+            {errors.releaseDate && (
+              <p className="error" role="alert">
+                {fieldMessage('releaseDate', errors.releaseDate)}
+              </p>
+            )}
+          </div>
+          <button type="submit" className="primary" disabled={saving}>
+            Criar milestone
+          </button>
+        </form>
+      )}
 
       {failed && (
         <p className="error" role="alert">
@@ -120,62 +136,51 @@ export default function Milestones({ api }) {
         </p>
       )}
 
-      {milestones.items.length === 0 ? (
-        <p className="muted">Ainda não há milestones. Crie uma para agrupar funcionalidades.</p>
-      ) : (
-        <ul className="cards">
-          {milestones.items.map((m) => (
-            <li key={m.id} className="card milestone">
-              <div className="card-body">
-                <strong>{m.title}</strong>
-                <p className="muted">
-                  Release {formatDate(m.releaseDate)} · {m.progress}% concluída
-                </p>
-                <progress value={m.progress} max="100" aria-label={`Progresso de ${m.title}`} />
-                {m.features.length > 0 && (
-                  <ul>
-                    {m.features.map((f) => (
-                      <li key={f.id}>
-                        {f.title} <span className="badge">{STATUS_LABEL[f.status] ?? f.status}</span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            </li>
-          ))}
-        </ul>
-      )}
+      <div className="columns">
+        <div>
+          <div className="col-head">
+            <strong>Sem milestone</strong>
+            <span>{points(sumPoints(unassigned))}</span>
+          </div>
+          {unassigned.length === 0 ? (
+            <p className="empty">Sem funcionalidades</p>
+          ) : (
+            <ul className="col-list">{unassigned.map(featureItem)}</ul>
+          )}
+        </div>
 
-      <h3>Aprovadas sem milestone</h3>
-      {unassigned.length === 0 ? (
-        <p className="muted">Não há funcionalidades aprovadas por associar.</p>
-      ) : (
-        <ul className="cards">
-          {unassigned.map((f) => (
-            <li key={f.id} className="card">
-              <div className="card-body">
-                <strong>{f.title}</strong>
+        {milestones.items.map((m) => {
+          const inside = features.items.filter((f) => f.milestoneId === m.id);
+          return (
+            <div key={m.id}>
+              <div className="col-head">
+                <strong>{m.title}</strong>
+                <span>
+                  {shortDate(m.releaseDate)} · {points(sumPoints(inside))}
+                </span>
               </div>
-              <select
-                aria-label={`Milestone de ${f.title}`}
-                value={choice[f.id] ?? ''}
-                onChange={(e) => setChoice((c) => ({ ...c, [f.id]: e.target.value }))}
-              >
-                <option value="">Escolher milestone…</option>
-                {milestones.items.map((m) => (
-                  <option key={m.id} value={m.id}>
-                    {m.title}
-                  </option>
-                ))}
-              </select>
-              <button type="button" aria-label={`Associar ${f.title}`} disabled={!choice[f.id]} onClick={() => assign(f.id)}>
-                Associar
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+              <progress value={m.progress} max="100" aria-label={`Progresso de ${m.title}`} />
+              {inside.length === 0 ? (
+                <p className="empty">Sem funcionalidades</p>
+              ) : (
+                <ul className="col-list">{inside.map(featureItem)}</ul>
+              )}
+              {chosen && chosen.milestoneId !== m.id && (
+                <p style={{ marginTop: 8 }}>
+                  <button type="button" className="small" aria-label={`Mover para ${m.title}`} onClick={() => moveTo(m.id)}>
+                    Mover para aqui
+                  </button>
+                </p>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      <p className="hint" style={{ marginTop: 16 }}>
+        {chosen ? `Escolha a milestone de destino de “${chosen.title}”.` : 'Selecione uma funcionalidade para a mover.'}
+      </p>
+      {milestones.items.length === 0 && <p className="hint">Ainda não há milestones. Crie uma para agrupar funcionalidades.</p>}
     </section>
   );
 }

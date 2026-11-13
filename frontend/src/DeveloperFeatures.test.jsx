@@ -3,31 +3,40 @@ import userEvent from '@testing-library/user-event';
 import { vi, test, expect } from 'vitest';
 import DeveloperFeatures from './DeveloperFeatures.jsx';
 
-const feature = (over) => ({ id: 'a', title: 'Modo escuro', description: 'Tema escuro', status: 'EM_DESENVOLVIMENTO', ...over });
-const apiWith = (body, status = 200) => ({ listFeatures: vi.fn().mockResolvedValue({ status, body }) });
+const feature = (over) => ({ id: 'x', title: 'T', description: 'D', category: 'INTERFACE', tags: [], status: 'EM_ANALISE', ...over });
+const apiWith = (body) => ({ listFeatures: vi.fn().mockResolvedValue({ status: 200, body }) });
 
-test('mostra as funcionalidades com o estado e abre os comentários da escolhida', async () => {
+test('lista os pedidos com o estado e abre o detalhe de cada um', async () => {
   const user = userEvent.setup();
-  const onOpenComments = vi.fn();
-  render(<DeveloperFeatures api={apiWith([feature(), feature({ id: 'b', title: 'Webhooks', status: 'APROVADO' })])} onOpenComments={onOpenComments} />);
+  const onOpen = vi.fn();
+  const f = feature({ id: 'a', title: 'Modo escuro', status: 'APROVADO' });
+  render(<DeveloperFeatures api={apiWith([f])} onOpen={onOpen} />);
 
-  expect(await screen.findByText('Em desenvolvimento')).toBeTruthy();
-  await user.click(screen.getByRole('button', { name: 'Comentários de Webhooks' }));
-
-  expect(onOpenComments).toHaveBeenCalledWith(expect.objectContaining({ id: 'b', title: 'Webhooks' }));
+  expect(await screen.findByText('Aprovado')).toBeTruthy();
+  await user.click(screen.getByRole('button', { name: 'Abrir Modo escuro' }));
+  expect(onOpen).toHaveBeenCalledWith(f);
 });
 
-test('sem funcionalidades mostra a indicação', async () => {
-  render(<DeveloperFeatures api={apiWith([])} onOpenComments={() => {}} />);
-  expect(await screen.findByText('Ainda não há funcionalidades.')).toBeTruthy();
+test('a pesquisa filtra e, sem resultados, permite limpar', async () => {
+  const user = userEvent.setup();
+  const onQuery = vi.fn();
+  render(<DeveloperFeatures api={apiWith([feature({ id: 'a', title: 'Modo escuro' })])} query="slack" onQuery={onQuery} />);
+
+  expect(await screen.findByText('Nada encontrado para “slack”')).toBeTruthy();
+  await user.click(screen.getByRole('button', { name: 'Limpar filtros' }));
+  expect(onQuery).toHaveBeenCalledWith('');
+});
+
+test('sem pedidos mostra o estado vazio', async () => {
+  render(<DeveloperFeatures api={apiWith([])} />);
+  expect(await screen.findByText('Ainda não há pedidos.')).toBeTruthy();
 });
 
 test('erro ao carregar permite tentar de novo', async () => {
   const user = userEvent.setup();
-  const api = { listFeatures: vi.fn().mockResolvedValueOnce({ status: 500, body: null }).mockResolvedValue({ status: 200, body: [feature()] }) };
-  render(<DeveloperFeatures api={api} onOpenComments={() => {}} />);
+  const api = { listFeatures: vi.fn().mockResolvedValueOnce({ status: 500, body: null }).mockResolvedValueOnce({ status: 200, body: [feature({ id: 'a', title: 'Modo escuro' })] }) };
+  render(<DeveloperFeatures api={api} />);
 
   await user.click(await screen.findByRole('button', { name: 'Tentar novamente' }));
-
   expect(await screen.findByText('Modo escuro')).toBeTruthy();
 });

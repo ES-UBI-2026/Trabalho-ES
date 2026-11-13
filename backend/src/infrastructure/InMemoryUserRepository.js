@@ -1,0 +1,23 @@
+import { EmailTakenError } from '../domain/errors.js';
+
+// shortcut: contas em memória (perdem-se ao reiniciar); é o que corre quando DATABASE_URL não está definido.
+export class InMemoryUserRepository {
+  #users = new Map();
+
+  async add(user) {
+    if (await this.findByEmail(user.email)) throw new EmailTakenError();
+    this.#users.set(user.id, { ...user });
+    return user;
+  }
+
+  async findByEmail(email) {
+    const key = email.toLowerCase();
+    const found = [...this.#users.values()].find((u) => u.email.toLowerCase() === key);
+    return found ? { ...found } : null;
+  }
+
+  async findById(id) {
+    const found = this.#users.get(id);
+    return found ? { ...found } : null;
+  }
+}

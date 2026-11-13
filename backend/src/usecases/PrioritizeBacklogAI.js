@@ -14,10 +14,11 @@ export class PrioritizeBacklogAI {
     this.estimator = estimator;
   }
 
-  async execute() {
+  // apply=false: só sugere a ordem (o "Sugerir ordem" do protótipo M1); a PO aplica-a depois, com apply=true.
+  async execute({ apply = true } = {}) {
     const pending = (await this.repo.list()).filter(isPending);
     if (!pending.length) {
-      return { message: 'Sem dados suficientes para análise', features: [] }; // US1 CA2
+      return { message: 'Sem dados suficientes para análise', applied: false, features: [] }; // US1 CA2
     }
 
     const votesByFeature = await this.repo.countVotesByFeature();
@@ -27,8 +28,8 @@ export class PrioritizeBacklogAI {
     }
     ranked.sort(byScoreDesc); // US1 CA1
 
-    await this.repo.updateScores(ranked.map(toScoreUpdate));
-    return { message: 'Backlog reordenado por IA', features: ranked };
+    if (apply) await this.repo.updateScores(ranked.map(toScoreUpdate));
+    return { message: apply ? 'Backlog reordenado por IA' : 'Ordem sugerida, ainda não aplicada', applied: apply, features: ranked };
   }
 
   async #score(feature, votes) {

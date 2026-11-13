@@ -14,16 +14,16 @@ Convenções do diagrama:
 
 ## Rastreabilidade
 
-| Caso de uso | História | Cenário | Ator principal | Estado no código |
-|---|---|---|---|---|
-| UC1 Submeter Pedido de Funcionalidade | US2 | C2 | Customer | implementado |
-| UC2 Priorizar Backlog com IA | US1 | C1 | Product Owner | implementado (CA1, CA2; a IA é uma estimativa fixa) |
-| UC3 Atribuir Funcionalidade a uma Equipa | US3 | C3 | Product Owner | por fazer |
-| UC4 Visualizar Dependências no Roadmap | US4 | C4 | Software Developer | por fazer |
-| UC5 Votar em Funcionalidade | US5 | C5 | Customer | implementado |
-| UC6 Consultar Métricas de Desempenho | US6 | C6 | Scrum Master | por fazer |
-| UC7 Comentar Funcionalidade | US7 | C7 | Software Developer | implementado (CA1; sem menções) |
-| UC8 Criar e Gerir Milestones | US8 | C8 | Product Owner | implementado (associa com lista de escolha, não arrastando) |
+| Caso de uso | História | Cenário | Ecrã do protótipo | Ator principal | Estado no código |
+|---|---|---|---|---|---|
+| UC1 Submeter Pedido de Funcionalidade | US2 | C2 | M2, M11 | Customer | implementado |
+| UC2 Priorizar Backlog com IA | US1 | C1 | M1 | Product Owner | implementado (CA1, CA2; a IA é uma estimativa fixa) |
+| UC3 Atribuir Funcionalidade a uma Equipa | US3 | C3 | M3 | Product Owner | por fazer |
+| UC4 Visualizar Dependências no Roadmap | US4 | C4 | M4 | Software Developer | por fazer |
+| UC5 Votar em Funcionalidade | US5 | C5 | M5 | Customer | implementado |
+| UC6 Consultar Métricas de Desempenho | US6 | C6 | M6 | Scrum Master | por fazer |
+| UC7 Comentar Funcionalidade | US7 | C7 | M7 | Software Developer | implementado (CA1; sem menções) |
+| UC8 Criar e Gerir Milestones | US8 | C8 | M8 | Product Owner | implementado (escolhe e move, sem arrastar) |
 
 O UC1 corresponde à US2 e o UC2 à US1, porque os casos de uso seguem a ordem do fluxo (primeiro o cliente submete, depois a PO prioriza). Do UC3 ao UC8 a numeração coincide com a das histórias.
 
@@ -34,11 +34,11 @@ O UC1 corresponde à US2 e o UC2 à US1, porque os casos de uso seguem a ordem d
 | | |
 |---|---|
 | **Atores** | Customer (primário); Email Service (secundário) |
-| **Descrição** | O Customer submete uma ideia, uma melhoria ou um bug através de um formulário curto. O sistema valida os dados, avisa se já existe um pedido semelhante e regista o pedido. |
-| **Dados** | Título (obrigatório, até 100 caracteres), descrição (obrigatória, até 500), categoria (ideia, melhoria ou bug), anexo (opcional) |
+| **Descrição** | O Customer submete um pedido através de um formulário curto, com a categoria e, se quiser, tags. O sistema valida os dados, avisa se já existe um pedido semelhante e regista o pedido. |
+| **Dados** | Título (obrigatório, até 100 caracteres), descrição (obrigatória, até 500), categoria (Interface, Segurança, Integrações ou Relatórios), tags (UI, Acessibilidade, Mobile, Desempenho; opcionais), anexo (opcional) |
 | **Estímulo** | O Customer carrega em "Submeter pedido". |
 | **Resposta** | Pedido registado com o estado "Em análise" e mensagem de sucesso ao utilizador. O sistema envia uma confirmação por email. |
-| **Comentários** | Exige autenticação com o perfil Customer. **Validar Pedido** (`include`): se faltar o título ou a descrição, o pedido não é registado e aparece uma mensagem de erro (US2 CA2). **Avisar de Pedido Duplicado** (`extend`): se o título for igual ou muito semelhante ao de um pedido existente, o sistema avisa e o utilizador escolhe entre cancelar e avançar (CA3). **Anexar Ficheiro ou Imagem** (`extend`): CA4, ainda não implementado. **Enviar Confirmação** (`extend`): ainda não existe o serviço de notificações. |
+| **Comentários** | Exige autenticação com o perfil Customer (ecrãs "Entrar" e "Criar conta"). O cliente acompanha o pedido em "Os meus pedidos" (M11). **Validar Pedido** (`include`): se faltar o título ou a descrição, o pedido não é registado e aparece uma mensagem de erro (US2 CA2). **Avisar de Pedido Duplicado** (`extend`): se o título for igual ou muito semelhante ao de um pedido existente, o sistema avisa e o utilizador escolhe entre cancelar e avançar (CA3). **Anexar Ficheiro ou Imagem** (`extend`): CA4, ainda não implementado. **Enviar Confirmação** (`extend`): ainda não existe o serviço de notificações. |
 
 ## UC2 — Priorizar Backlog com IA
 
@@ -47,8 +47,8 @@ O UC1 corresponde à US2 e o UC2 à US1, porque os casos de uso seguem a ordem d
 | **Atores** | Product Owner (primário); LLM API (secundário) |
 | **Descrição** | A Product Owner pede uma sugestão de prioridades. O sistema estima o impacto e o esforço de cada pedido pendente, calcula uma pontuação com os votos e reordena o backlog. |
 | **Dados** | Pedidos pendentes (em análise ou aprovados), votos de cada pedido, impacto e esforço |
-| **Estímulo** | A PO carrega em "Sugerir prioridades (IA)". |
-| **Resposta** | Lista reordenada, com uma pontuação de 1 a 100 em cada pedido (US1 CA1). Se não houver pedidos pendentes, aparece a mensagem "Sem dados suficientes para análise" (CA2). |
+| **Estímulo** | A PO carrega em "Sugerir ordem". |
+| **Resposta** | O sistema mostra a ordem sugerida, com o que sobe e desce e uma pontuação de 1 a 100 em cada pedido, e avisa que ainda não foi aplicada. A PO aplica-a (fica gravada) ou descarta-a (US1 CA1). Se não houver pedidos pendentes, aparece a mensagem "Sem dados suficientes para análise" (CA2). |
 | **Comentários** | Só a PO pode acionar (controlo de acesso por perfil). O impacto e o esforço são calculados no servidor e nunca vêm do cliente. A pontuação soma ao impacto os votos (com teto) e desconta o esforço. **Ajustar Prioridade Manualmente** (`extend`): CA3, por implementar. Hoje a estimativa é fixa por categoria; a ligação à LLM API está por fazer. |
 
 ## UC3 — Atribuir Funcionalidade a uma Equipa
@@ -82,7 +82,7 @@ O UC1 corresponde à US2 e o UC2 à US1, porque os casos de uso seguem a ordem d
 | **Dados** | Identificador da funcionalidade e do utilizador |
 | **Estímulo** | O Customer toca no botão de votar. |
 | **Resposta** | O contador de votos sobe e fica registado que o utilizador já votou (US5 CA1). Se já tinha votado, o voto é retirado e o contador desce (CA2). |
-| **Comentários** | **Verificar Voto Existente** (`include`): cada utilizador tem no máximo um voto por pedido; a base de dados garante-o com uma chave primária. **Remover Voto** (`extend`): quando o utilizador já tinha votado. Implementado. Pedidos rejeitados já não aceitam votos (a API responde 409 e o botão fica desativado). Votar no próprio pedido não está bloqueado. |
+| **Comentários** | **Verificar Voto Existente** (`include`): cada utilizador tem no máximo um voto por pedido; a base de dados garante-o com uma chave primária. **Remover Voto** (`extend`): quando o utilizador já tinha votado. Implementado. Os pedidos rejeitados deixam de aparecer na lista pública e a API recusa votos neles (409). Votar no próprio pedido não está bloqueado. |
 
 ## UC6 — Consultar Métricas de Desempenho
 
@@ -115,4 +115,4 @@ O UC1 corresponde à US2 e o UC2 à US1, porque os casos de uso seguem a ordem d
 | **Dados** | Título, data de release, funcionalidades aprovadas |
 | **Estímulo** | A PO guarda a milestone e arrasta funcionalidades para ela. |
 | **Resposta** | A milestone aparece no Roadmap (US8 CA1). |
-| **Comentários** | **Associar Funcionalidades** (`extend`): ao arrastar uma funcionalidade aprovada, fica agrupada na release e a barra de progresso atualiza-se (CA2). Exige pelo menos uma milestone ativa. Implementado: só se associam funcionalidades aprovadas, a milestone mostra as suas funcionalidades e o progresso (percentagem de concluídas). A associação faz-se com uma lista de escolha, não arrastando. |
+| **Comentários** | **Associar Funcionalidades** (`extend`): ao arrastar uma funcionalidade aprovada, fica agrupada na release e a barra de progresso atualiza-se (CA2). Exige pelo menos uma milestone ativa. Implementado: só se associam funcionalidades aprovadas, a milestone mostra as suas funcionalidades e o progresso (percentagem de concluídas). A associação faz-se escolhendo a funcionalidade e depois a milestone de destino (como no ecrã M8 do protótipo), sem arrastar. |

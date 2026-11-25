@@ -1,8 +1,9 @@
 // Chamadas à API. Todas devolvem { status, body } (nunca lançam por causa do estado HTTP).
-async function request(method, path, { token, body } = {}) {
+// O token vai num cookie HttpOnly: o browser envia-o sozinho (mesma origem) e este código nunca o vê.
+async function request(method, path, { body } = {}) {
   const res = await fetch(path, {
     method,
-    headers: { ...(body ? { 'content-type': 'application/json' } : {}), ...(token ? { authorization: `Bearer ${token}` } : {}) },
+    headers: body ? { 'content-type': 'application/json' } : {},
     body: body ? JSON.stringify(body) : undefined,
   });
   let data = null;
@@ -14,14 +15,15 @@ async function request(method, path, { token, body } = {}) {
   return { status: res.status, body: data };
 }
 
-// Ecrãs "Entrar" e "Criar conta": devolvem { token, user }.
+// Ecrãs "Entrar" e "Criar conta": devolvem { user }.
 export const login = (data) => request('POST', '/api/auth/login', { body: data });
 export const register = (data) => request('POST', '/api/auth/register', { body: data });
+export const endSession = () => request('POST', '/api/auth/logout');
 
-// API já ligada ao token do utilizador atual. Se o servidor recusar o token (expirou), chama onUnauthorized.
-export const makeApi = (token, onUnauthorized) => {
+// API do utilizador com sessão iniciada. Se o servidor recusar a sessão (expirou), chama onUnauthorized.
+export const makeApi = (onUnauthorized) => {
   const call = async (method, path, body) => {
-    const result = await request(method, path, { token, body });
+    const result = await request(method, path, { body });
     if (result.status === 401) onUnauthorized?.();
     return result;
   };

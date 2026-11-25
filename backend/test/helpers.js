@@ -4,6 +4,8 @@ import { InMemoryFeatureRepository } from '../src/infrastructure/InMemoryFeature
 
 export const SECRET = 'test-secret';
 export const token = (role, sub = 'u1') => jwt.sign({ sub, role }, SECRET);
+// O token que a API põe no cookie de sessão.
+export const sessionToken = (res) => /roadflow_token=([^;]+)/.exec(res.headers.get('set-cookie') ?? '')?.[1];
 
 // Arranca a API numa porta livre, com repositório em memória.
 export async function startApp(options = {}) {
@@ -19,5 +21,5 @@ export async function startApp(options = {}) {
       body: raw ?? (body ? JSON.stringify(body) : undefined),
     });
 
-  return { call, featureRepository, close: () => server.close() };
+  return { call, base, featureRepository, close: () => server.close() };
 }

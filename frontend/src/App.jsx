@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { makeApi } from './api.js';
+import { endSession, makeApi } from './api.js';
 import AuthScreens from './Auth.jsx';
 import DeveloperFeatures from './DeveloperFeatures.jsx';
 import FeatureComments from './FeatureComments.jsx';
@@ -91,8 +91,9 @@ export default function App() {
   const logout = useCallback(() => {
     clearSession();
     setSession(null);
+    endSession().catch(() => {}); // sem ligação, o cookie expira sozinho
   }, []);
-  const api = useMemo(() => (session ? makeApi(session.token, logout) : null), [session, logout]);
+  const api = useMemo(() => (session ? makeApi(logout) : null), [session, logout]);
 
   if (!session) {
     return (

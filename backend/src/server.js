@@ -8,11 +8,16 @@ import { PostgresFeatureRepository } from './infrastructure/postgres/PostgresFea
 import { PostgresMilestoneRepository } from './infrastructure/postgres/PostgresMilestoneRepository.js';
 import { PostgresCommentRepository } from './infrastructure/postgres/PostgresCommentRepository.js';
 import { PostgresUserRepository } from './infrastructure/postgres/PostgresUserRepository.js';
+import { InMemoryRevokedTokenRepository } from './infrastructure/InMemoryRevokedTokenRepository.js';
+import { PostgresRevokedTokenRepository } from './infrastructure/postgres/PostgresRevokedTokenRepository.js';
 import { DEMO_USERS, seedDemoUsers } from './seedDemoUsers.js';
+import { resolveJwtSecret } from './jwtSecret.js';
 
 const { NODE_ENV, JWT_SECRET, DATABASE_URL, ENABLE_DEV_TOKENS, SEED_DEMO_USERS, DEMO_PASSWORD, PORT = 3000, HOST = '127.0.0.1' } = process.env;
 
-if (NODE_ENV === 'production' && !JWT_SECRET) throw new Error('JWT_SECRET é obrigatório em produção');
+const production = NODE_ENV === 'production';
+const { secret: jwtSecret, generated } = resolveJwtSecret(JWT_SECRET, { production });
+if (generated) console.warn('JWT_SECRET não definido: gerado um aleatório (as sessões acabam ao reiniciar a API)');
 if (NODE_ENV === 'production' && ENABLE_DEV_TOKENS === 'true') throw new Error('ENABLE_DEV_TOKENS não pode estar ligado em produção');
 if (NODE_ENV === 'production' && SEED_DEMO_USERS === 'true') throw new Error('SEED_DEMO_USERS não pode estar ligado em produção');
 
@@ -25,6 +30,7 @@ if (DATABASE_URL) {
     milestoneRepository: new PostgresMilestoneRepository(pool),
     commentRepository: new PostgresCommentRepository(pool),
     userRepository: new PostgresUserRepository(pool),
+    revokedTokenRepository: new PostgresRevokedTokenRepository(pool),
   };
   console.log('PostgreSQL ligado');
 } else {
@@ -33,6 +39,7 @@ if (DATABASE_URL) {
     milestoneRepository: new InMemoryMilestoneRepository(),
     commentRepository: new InMemoryCommentRepository(),
     userRepository: new InMemoryUserRepository(),
+    revokedTokenRepository: new InMemoryRevokedTokenRepository(),
   };
   console.warn('DATABASE_URL não definido: a usar memória (os dados perdem-se ao reiniciar)');
 }
@@ -45,6 +52,7 @@ if (SEED_DEMO_USERS === 'true') {
 
 createApp({
   ...repositories,
-  jwtSecret: JWT_SECRET ?? 'dev-secret-change-me', // o valor por omissão é só para desenvolvimento
+  jwtSecret,
+  secureCookies: production,
   enableDevTokens: ENABLE_DEV_TOKENS === 'true',
 }).listen(PORT, HOST, () => console.log(`RoadFlow API em http://${HOST}:${PORT}`));

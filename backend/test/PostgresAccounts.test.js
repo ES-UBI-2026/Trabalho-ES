@@ -4,6 +4,7 @@ import { createPool, initSchema } from '../src/infrastructure/postgres/db.js';
 import { PostgresFeatureRepository } from '../src/infrastructure/postgres/PostgresFeatureRepository.js';
 import { PostgresCommentRepository } from '../src/infrastructure/postgres/PostgresCommentRepository.js';
 import { PostgresUserRepository } from '../src/infrastructure/postgres/PostgresUserRepository.js';
+import { PostgresRevokedTokenRepository } from '../src/infrastructure/postgres/PostgresRevokedTokenRepository.js';
 import { RegisterUser } from '../src/usecases/RegisterUser.js';
 import { LoginUser } from '../src/usecases/LoginUser.js';
 import { createFeatureRequest } from '../src/domain/FeatureRequest.js';
@@ -36,7 +37,17 @@ after(async () => {
   if (!pool) return;
   await pool.query('DELETE FROM features WHERE submitter_id = $1', [OWNER]);
   await pool.query('DELETE FROM users WHERE email LIKE $1', [`${EMAIL_PREFIX}%`]);
+  await pool.query('DELETE FROM revoked_tokens WHERE jti LIKE $1', [`${OWNER}%`]);
   await pool.end();
+});
+
+test('um token anulado fica guardado na base de dados', { skip }, async () => {
+  const revoked = new PostgresRevokedTokenRepository(pool);
+  const jti = `${OWNER}-${crypto.randomUUID()}`;
+  assert.equal(await revoked.has(jti), false);
+  await revoked.add(jti, new Date(Date.now() + 60_000));
+  await revoked.add(jti, new Date(Date.now() + 60_000)); // carregar em Sair duas vezes não falha
+  assert.equal(await new PostgresRevokedTokenRepository(pool).has(jti), true);
 });
 
 test('o pedido guarda e devolve a categoria e as tags', { skip }, async () => {

@@ -49,7 +49,7 @@ export function Login({ onSession, onCreateAccount }) {
     setSending(true);
     setError(null);
     try {
-      const { status, body } = await login({ email, password });
+      const { status, body } = await login({ email, password, remember });
       if (status === 200) onSession(body, remember);
       else setError(status === 401 ? 'Email ou palavra-passe incorretos.' : 'Não foi possível entrar. Tente novamente.');
     } catch {
@@ -106,7 +106,7 @@ export function Register({ onSession, onLogin }) {
     setErrors({});
     setFailure(null);
     try {
-      const { status, body } = await register(form);
+      const { status, body } = await register({ ...form, remember: true });
       if (status === 201) onSession(body, true);
       else if (status === 400 && body?.fields) setErrors(Object.fromEntries(Object.entries(body.fields).map(([f, m]) => [f, fieldMessage(f, m)])));
       else if (status === 409) setErrors({ email: 'Já existe uma conta com este email.' });

@@ -5,7 +5,7 @@ import App from './App.jsx';
 
 const respond = (status, body) => ({ status, json: async () => body });
 const user = (role, name) => ({ id: `id-${role}`, name, email: `${role}@roadflow.pt`, role });
-const login = (u) => respond(200, { token: 'jwt', user: u });
+const login = (u) => respond(200, { user: u });
 
 // Responde a cada rota da API com o que o teste precisa.
 function stubApi(routes) {
@@ -97,19 +97,20 @@ test('"/" põe o foco na pesquisa da sidebar, mas não enquanto se escreve noutr
 });
 
 test('Sair apaga a sessão e volta ao ecrã Entrar', async () => {
-  stubApi({ 'POST /api/auth/login': login(user('PRODUCT_OWNER', 'Sofia Almeida')) });
+  const fetchMock = stubApi({ 'POST /api/auth/login': login(user('PRODUCT_OWNER', 'Sofia Almeida')) });
   const u = userEvent.setup();
   render(<App />);
 
   await signIn(u);
   await u.click(await screen.findByRole('button', { name: 'Sair' }));
+  expect(fetchMock).toHaveBeenCalledWith('/api/auth/logout', expect.objectContaining({ method: 'POST' })); // apaga o cookie
 
   expect(screen.getByRole('heading', { name: 'Entrar' })).toBeTruthy();
   expect(localStorage.getItem('roadflow.session')).toBeNull();
 });
 
 test('uma sessão guardada abre direto, sem pedir o login', async () => {
-  localStorage.setItem('roadflow.session', JSON.stringify({ token: 'jwt', user: user('CUSTOMER', 'Helena Ribeiro') }));
+  localStorage.setItem('roadflow.session', JSON.stringify({ user: user('CUSTOMER', 'Helena Ribeiro') }));
   stubApi({});
   render(<App />);
 
@@ -117,8 +118,8 @@ test('uma sessão guardada abre direto, sem pedir o login', async () => {
   expect(screen.queryByRole('heading', { name: 'Entrar' })).toBeNull();
 });
 
-test('se o servidor recusar o token (expirou), volta ao ecrã Entrar', async () => {
-  localStorage.setItem('roadflow.session', JSON.stringify({ token: 'expirado', user: user('CUSTOMER', 'Helena Ribeiro') }));
+test('se o servidor recusar a sessão (expirou), volta ao ecrã Entrar', async () => {
+  localStorage.setItem('roadflow.session', JSON.stringify({ user: user('CUSTOMER', 'Helena Ribeiro') }));
   stubApi({ 'GET /api/features': respond(401, { error: 'UNAUTHENTICATED' }) });
   render(<App />);
 

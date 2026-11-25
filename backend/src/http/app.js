@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import express from 'express';
 import jwt from 'jsonwebtoken';
 import { SubmitFeature } from '../usecases/SubmitFeature.js';
@@ -25,7 +26,8 @@ import { HeuristicEstimator } from '../infrastructure/ai/HeuristicEstimator.js';
 import { InMemoryMilestoneRepository } from '../infrastructure/InMemoryMilestoneRepository.js';
 import { InMemoryCommentRepository } from '../infrastructure/InMemoryCommentRepository.js';
 import { InMemoryUserRepository } from '../infrastructure/InMemoryUserRepository.js';
-import { authenticate, requireRole } from './middleware/auth.js';
+import { InMemoryRevokedTokenRepository } from '../infrastructure/InMemoryRevokedTokenRepository.js';
+import { authenticate, readToken, requireRole, SESSION_COOKIE } from './middleware/auth.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DEV_USER = /^[a-z0-9_-]{1,30}$/i;
@@ -43,17 +45,27 @@ export function createApp({
   milestoneRepository = new InMemoryMilestoneRepository(),
   commentRepository = new InMemoryCommentRepository(),
   userRepository = new InMemoryUserRepository(),
+  revokedTokenRepository = new InMemoryRevokedTokenRepository(),
   jwtSecret,
   estimator = new HeuristicEstimator(),
   enableDevTokens = false,
+  secureCookies = false, // true só com HTTPS (produção)
 }) {
   const app = express();
   app.use(express.json());
 
-  const auth = authenticate(jwtSecret);
+  const auth = authenticate(jwtSecret, revokedTokenRepository);
   const registerUser = new RegisterUser(userRepository);
   const loginUser = new LoginUser(userRepository);
-  const sessionFor = (user) => ({ token: jwt.sign({ sub: user.id, role: user.role, name: user.name }, jwtSecret, { expiresIn: '8h' }), user });
+  const SESSION_HOURS = 8;
+  // SameSite=Strict: o browser não envia o cookie em pedidos vindos de outros sites (CSRF).
+  const cookie = { httpOnly: true, sameSite: 'strict', secure: secureCookies, path: '/api' };
+  // O token nunca vai no corpo da resposta. Sem "Manter sessão iniciada", o cookie acaba quando o browser fecha.
+  const startSession = (res, user, remember) => {
+    const token = jwt.sign({ sub: user.id, role: user.role, name: user.name }, jwtSecret, { expiresIn: `${SESSION_HOURS}h`, jwtid: randomUUID() });
+    res.cookie(SESSION_COOKIE, token, remember === true ? { ...cookie, maxAge: SESSION_HOURS * 3600 * 1000 } : cookie);
+    return { user };
+  };
   const submitFeature = new SubmitFeature(featureRepository);
   const listFeatures = new ListFeatures(featureRepository);
   const voteFeature = new VoteFeature(featureRepository);
@@ -67,13 +79,28 @@ export function createApp({
 
   // Express 5 encaminha para o middleware de erros as exceções dos handlers async.
 
-  // Ecrãs "Criar conta" e "Entrar": devolvem o token e o utilizador (sem a palavra-passe).
+  // Ecrãs "Criar conta" e "Entrar": põem o token num cookie e devolvem o utilizador (sem a palavra-passe).
   app.post('/api/auth/register', async (req, res) => {
-    res.status(201).json(sessionFor(await registerUser.execute(req.body ?? {})));
+    const user = await registerUser.execute(req.body ?? {});
+    res.status(201).json(startSession(res, user, req.body?.remember));
   });
 
   app.post('/api/auth/login', async (req, res) => {
-    res.json(sessionFor(await loginUser.execute(req.body ?? {})));
+    const user = await loginUser.execute(req.body ?? {});
+    res.json(startSession(res, user, req.body?.remember));
+  });
+
+  // "Sair": anula o token no servidor (uma cópia deixa de funcionar) e manda o browser apagar o cookie,
+  // que o JavaScript não consegue apagar por ser HttpOnly. As outras sessões da mesma conta continuam.
+  app.post('/api/auth/logout', async (req, res) => {
+    let session = null;
+    try {
+      session = jwt.verify(readToken(req), jwtSecret);
+    } catch {
+      // sem sessão válida não há nada para anular
+    }
+    if (session?.jti) await revokedTokenRepository.add(session.jti, new Date(session.exp * 1000));
+    res.clearCookie(SESSION_COOKIE, cookie).status(204).end();
   });
 
   // Lista de pedidos com votos (US5) e backlog.

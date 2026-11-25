@@ -4,7 +4,7 @@ import { vi, test, expect, beforeEach } from 'vitest';
 import AuthScreens from './Auth.jsx';
 
 const respond = (status, body) => ({ status, json: async () => body });
-const session = { token: 'jwt', user: { id: 'u1', name: 'Sofia Almeida', email: 'sofia@roadflow.pt', role: 'PRODUCT_OWNER' } };
+const session = { user: { id: 'u1', name: 'Sofia Almeida', email: 'sofia@roadflow.pt', role: 'PRODUCT_OWNER' } };
 
 beforeEach(() => vi.unstubAllGlobals());
 
@@ -24,7 +24,7 @@ test('Entrar: com credenciais certas entrega a sessão e lembra a opção "Mante
   await user.click(screen.getByRole('button', { name: 'Entrar' }));
 
   expect(onSession).toHaveBeenCalledWith(session, true);
-  expect(fetchMock).toHaveBeenCalledWith('/api/auth/login', expect.objectContaining({ method: 'POST', body: JSON.stringify({ email: 'sofia@roadflow.pt', password: 'umaPalavraPasse' }) }));
+  expect(fetchMock).toHaveBeenCalledWith('/api/auth/login', expect.objectContaining({ method: 'POST', body: JSON.stringify({ email: 'sofia@roadflow.pt', password: 'umaPalavraPasse', remember: true }) }));
 });
 
 test('Entrar: sem "Manter sessão iniciada" a sessão não fica guardada', async () => {
@@ -91,7 +91,7 @@ test('Criar conta: envia nome, email, palavra-passe e o perfil escolhido', async
   await user.click(screen.getByLabelText('Product Owner'));
   await user.click(screen.getByRole('button', { name: 'Criar conta' }));
 
-  expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ name: 'Sofia Almeida', email: 'sofia@roadflow.pt', password: 'umaPalavraPasse', role: 'PRODUCT_OWNER' });
+  expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ name: 'Sofia Almeida', email: 'sofia@roadflow.pt', password: 'umaPalavraPasse', role: 'PRODUCT_OWNER', remember: true });
   expect(onSession).toHaveBeenCalledWith(session, true);
 });
 

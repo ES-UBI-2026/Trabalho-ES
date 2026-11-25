@@ -38,7 +38,7 @@ test('matchesQuery procura no título, na descrição, na categoria e nas tags, 
 });
 
 test('a sessão guarda-se no localStorage (lembrar) ou no sessionStorage, e apaga-se', () => {
-  const session = { token: 'jwt', user: { id: 'u1', role: 'CUSTOMER', name: 'Helena' } };
+  const session = { user: { id: 'u1', role: 'CUSTOMER', name: 'Helena' } };
 
   saveSession(session, true);
   expect(localStorage.getItem('roadflow.session')).not.toBeNull();
@@ -53,6 +53,16 @@ test('a sessão guarda-se no localStorage (lembrar) ou no sessionStorage, e apag
   expect(loadSession()).toBeNull();
 });
 
+test('o token nunca fica no armazenamento do browser, e uma sessão antiga com token é apagada', () => {
+  const user = { id: 'u1', role: 'CUSTOMER', name: 'Helena' };
+  saveSession({ user, token: 'jwt' }, true);
+  expect(localStorage.getItem('roadflow.session')).not.toContain('jwt');
+
+  localStorage.setItem('roadflow.session', JSON.stringify({ token: 'jwt', user }));
+  expect(loadSession()).toBeNull();
+  expect(localStorage.getItem('roadflow.session')).toBeNull();
+});
+
 test('uma sessão guardada estragada ou incompleta é ignorada', () => {
   localStorage.setItem('roadflow.session', '{não é json');
   expect(loadSession()).toBeNull();
@@ -60,22 +70,22 @@ test('uma sessão guardada estragada ou incompleta é ignorada', () => {
   expect(loadSession()).toBeNull();
 });
 
-test('a API junta o token e chama onUnauthorized quando o servidor diz 401', async () => {
+test('a API não manda token (vai no cookie) e chama onUnauthorized quando o servidor diz 401', async () => {
   const fetchMock = vi.fn().mockResolvedValue({ status: 401, json: async () => ({ error: 'UNAUTHENTICATED' }) });
   vi.stubGlobal('fetch', fetchMock);
   const onUnauthorized = vi.fn();
 
-  const { status } = await makeApi('jwt-123', onUnauthorized).listFeatures();
+  const { status } = await makeApi(onUnauthorized).listFeatures();
 
   expect(status).toBe(401);
   expect(onUnauthorized).toHaveBeenCalledTimes(1);
-  expect(fetchMock.mock.calls[0][1].headers.authorization).toBe('Bearer jwt-123');
+  expect(fetchMock.mock.calls[0][1].headers.authorization).toBeUndefined();
 });
 
 test('a API envia o motivo só quando há, e apply por omissão a true', async () => {
   const fetchMock = vi.fn().mockResolvedValue({ status: 200, json: async () => ({}) });
   vi.stubGlobal('fetch', fetchMock);
-  const api = makeApi('jwt');
+  const api = makeApi();
 
   await api.setStatus('a', 'REJEITADO', 'Duplicado');
   await api.setStatus('a', 'APROVADO');

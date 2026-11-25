@@ -1,6 +1,6 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startApp, token } from './helpers.js';
+import { startApp, token, sessionToken } from './helpers.js';
 import { Role } from '../src/domain/enums.js';
 
 let app;
@@ -13,18 +13,20 @@ before(async () => {
 });
 after(() => app.close());
 
-test('Criar conta devolve 201 com o token e o utilizador, sem palavra-passe', async () => {
+test('Criar conta devolve 201 com o cookie de sessão e o utilizador, sem token nem palavra-passe no corpo', async () => {
   const res = await register(account);
   assert.equal(res.status, 201);
-  const { token: jwt, user } = await res.json();
-  assert.ok(jwt);
+  const body = await res.json();
+  assert.ok(sessionToken(res));
+  assert.deepEqual(Object.keys(body), ['user']);
+  const { user } = body;
   assert.equal(user.email, 'sofia@roadflow.pt');
   assert.equal(user.role, Role.PRODUCT_OWNER);
   assert.equal(JSON.stringify(user).includes('assword'), false);
 });
 
 test('o token da conta nova dá acesso ao perfil escolhido (e só a esse)', async () => {
-  const { token: jwt } = await (await login({ email: account.email, password: account.password })).json();
+  const jwt = sessionToken(await login({ email: account.email, password: account.password }));
   assert.equal((await app.call('GET', '/api/features', { tk: jwt })).status, 200);
   assert.equal((await app.call('POST', '/api/backlog/ai-prioritize', { tk: jwt })).status, 200); // Product Owner
   const submit = await app.call('POST', '/api/features', { tk: jwt, body: { title: 'X', description: 'Y' } });
@@ -58,13 +60,50 @@ test('Entrar sem corpo, ou com a palavra-passe em falta, devolve 401', async () 
 });
 
 test('o nome da conta fica no comentário', async () => {
-  const customer = await (await register({ name: 'Helena Ribeiro', email: 'helena@roadflow.pt', password: 'umaPalavraPasse', role: Role.CUSTOMER })).json();
-  const created = await app.call('POST', '/api/features', { tk: customer.token, body: { title: 'Modo escuro', description: 'Tema' } });
+  const customer = sessionToken(await register({ name: 'Helena Ribeiro', email: 'helena@roadflow.pt', password: 'umaPalavraPasse', role: Role.CUSTOMER }));
+  const created = await app.call('POST', '/api/features', { tk: customer, body: { title: 'Modo escuro', description: 'Tema' } });
   const { id } = await created.json();
 
-  const dev = await (await register({ name: 'Tiago Silva', email: 'tiago@roadflow.pt', password: 'umaPalavraPasse', role: Role.SOFTWARE_DEVELOPER })).json();
-  const comment = await app.call('POST', `/api/features/${id}/comments`, { tk: dev.token, body: { text: 'Qual é o limite?' } });
+  const dev = sessionToken(await register({ name: 'Tiago Silva', email: 'tiago@roadflow.pt', password: 'umaPalavraPasse', role: Role.SOFTWARE_DEVELOPER }));
+  const comment = await app.call('POST', `/api/features/${id}/comments`, { tk: dev, body: { text: 'Qual é o limite?' } });
   assert.equal((await comment.json()).authorName, 'Tiago Silva');
+});
+
+const withCookie = (res) => fetch(`${app.base}/api/features`, { headers: { cookie: res.headers.get('set-cookie').split(';')[0] } });
+
+test('o cookie de sessão é HttpOnly e SameSite=Strict, e chega para usar a API', async () => {
+  const res = await login({ email: account.email, password: account.password });
+  const header = res.headers.get('set-cookie');
+  assert.match(header, /HttpOnly/);
+  assert.match(header, /SameSite=Strict/);
+  assert.equal((await withCookie(res)).status, 200);
+});
+
+test('só com "Manter sessão iniciada" o cookie fica depois de fechar o browser', async () => {
+  const credentials = { email: account.email, password: account.password };
+  assert.match((await login({ ...credentials, remember: true })).headers.get('set-cookie'), /Max-Age=28800/);
+  assert.doesNotMatch((await login(credentials)).headers.get('set-cookie'), /Max-Age|Expires/);
+});
+
+test('Sair manda o browser apagar o cookie de sessão', async () => {
+  const res = await app.call('POST', '/api/auth/logout');
+  assert.equal(res.status, 204);
+  assert.match(res.headers.get('set-cookie'), /^roadflow_token=;.*Expires=Thu, 01 Jan 1970/);
+});
+
+test('Sair anula o token: uma cópia deixa de funcionar, e as outras sessões continuam', async () => {
+  const credentials = { email: account.email, password: account.password };
+  const mine = sessionToken(await login(credentials));
+  const other = sessionToken(await login(credentials));
+  const use = (jwt) => app.call('GET', '/api/features', { tk: jwt }); // a cópia, usada fora do browser
+  assert.equal((await use(mine)).status, 200);
+
+  await fetch(`${app.base}/api/auth/logout`, { method: 'POST', headers: { cookie: `roadflow_token=${mine}` } });
+
+  assert.equal((await use(mine)).status, 401);
+  const withOldCookie = await fetch(`${app.base}/api/features`, { headers: { cookie: `roadflow_token=${mine}` } });
+  assert.equal(withOldCookie.status, 401);
+  assert.equal((await use(other)).status, 200);
 });
 
 test('um token assinado à mão, sem conta, continua a ser aceite (atalho dos testes)', async () => {

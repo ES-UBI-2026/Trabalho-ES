@@ -12,17 +12,20 @@ A interface segue o protótipo final (14 ecrãs). A comparação ecrã a ecrã e
 | US2 Submeter pedido (UC1, M2) | feito (CA1, CA2, CA3; categoria e tags) | feito | sim |
 | M11 Os meus pedidos | feito (estado, motivo da rejeição) | feito | sim |
 | US5 Votar (UC5, M5) | feito (CA1, CA2) | feito | sim |
-| US1 Priorizar com IA (UC2, M1) | feito (CA1, CA2; sugerir e aplicar) | feito | sim |
+| US1 Priorizar com IA (UC2, M1) | feito (CA1, CA2, CA3; sugerir, aplicar e fixar a prioridade à mão) | feito | sim |
 | Aprovar ou rejeitar pedidos (passo das atividades) | feito | feito (coluna "Ações" do M1) | sim |
 | US8 Milestones (UC8, M8) | feito (CA1, CA2) | feito | sim |
-| US7 Comentários (UC7, M7) | feito (CA1) | feito (parte do M7) | sim |
-| US3 Sprint (M3), US4 Roadmap (M4), US6 Dashboard (M6) | por fazer | desenhados na sidebar, desativados | |
+| US7 Comentários (UC7, M7) | feito (CA1, CA2: menções com `@`, ligação ao perfil e notificação) | feito (parte do M7) | sim |
+| US6 Dashboard (UC6, M6) | feito (CA1, CA2, CA3: Lead Time e Cycle Time, exportar em CSV e PDF, filtros por equipa e sprint) | feito (só o Scrum Master) | sim |
+| US3 Sprint (UC3, M3) | feito (CA1, CA2, CA3: equipas, sprints, capacidade em pontos e atribuição) | feito (só a Product Owner) | sim |
+| US4 Roadmap (UC4, M4) | feito (CA1, CA2: dependências sem ciclos e filtro por sprint) | feito (diagrama com setas) | sim |
+| Notificações (Notification Service) | feito (a atribuição notifica o developer; o email é simulado) | feito (total por ler na sidebar) | sim |
 
-Por fazer dentro do que já existe: anexo de ficheiro (US2 CA4), ajuste manual da prioridade (US1 CA3), menções com `@` e notificações (US7 CA2), recuperar a palavra-passe, e do M7 o texto da história, a lista de critérios e as ligações.
+Começar um pedido é a Product Owner atribuí-lo a uma equipa (passa a "Em desenvolvimento"); o developer atribuído conclui-o no detalhe do pedido. São estas datas que dão o Lead Time e o Cycle Time do Dashboard. Por fazer: anexo de ficheiro (US2 CA4), recuperar a palavra-passe, o envio de emails a sério (hoje escreve na consola) e, do M7, o texto da história, a lista de critérios e as ligações.
 
-**Perfis** (escolhidos ao criar a conta): o Cliente submete, vota e vê os seus pedidos, no telemóvel; a Product Owner vê o backlog, sugere e aplica a ordem, aprova ou rejeita e gere as milestones; o Developer e o Scrum Master veem o backlog e comentam (a Product Owner também comenta).
+**Perfis** (quem cria uma conta fica sempre Cliente; as contas dos outros perfis são as de demonstração): o Cliente submete, vota e vê os seus pedidos, no telemóvel; a Product Owner vê o backlog, sugere e aplica a ordem, fixa prioridades, aprova ou rejeita, gere as milestones e planeia o sprint (equipas e atribuição); o Developer vê o backlog e o Roadmap, comenta, liga as dependências e conclui os pedidos que lhe foram atribuídos; o Scrum Master vê o backlog, comenta e consulta o Dashboard (a Product Owner também comenta). Todos os perfis da equipa têm Roadmap e Notificações.
 
-**Testes:** backend 117 a passar sem base de dados e 129 com o PostgreSQL ligado (os 12 de integração só correm com `TEST_DATABASE_URL`); frontend 85 a passar. A interface foi percorrida no browser com os quatro perfis e dados de exemplo.
+**Testes:** backend 197 a passar sem base de dados e 220 com o PostgreSQL ligado (os 23 de integração só correm com `TEST_DATABASE_URL`); frontend 141 a passar. A interface foi percorrida no browser com os quatro perfis e dados de exemplo.
 
 ## Estrutura
 
@@ -34,7 +37,7 @@ backend/            Node + Express, Clean Architecture
   src/http/           rotas, JWT e perfis (RBAC)
   test/               testes (cada critério de aceitação vira um teste)
 frontend/           React + Vite (Entrar e Criar conta; telemóvel para o Customer, sidebar para os outros perfis)
-docs/               protótipo vs implementação, casos de uso, cenários, critérios, classes, arquitetura, sequência (Mermaid) e refactoring
+docs/               protótipo vs implementação, casos de uso, cenários, critérios, classes, arquitetura, sequência (PlantUML, em docs/uml) e refactoring
 docker-compose.yml  PostgreSQL de desenvolvimento
 ```
 
@@ -45,7 +48,7 @@ Dois terminais:
 ```bash
 cd backend
 npm install
-cp .env.example .env      # JWT_SECRET, contas de demonstração e HOST (só desenvolvimento)
+cp .env.example .env      # contas de demonstração e HOST (só desenvolvimento)
 npm run dev               # API em http://127.0.0.1:3000
 ```
 
@@ -77,11 +80,16 @@ $env:TEST_DATABASE_URL="postgres://roadflow_user:roadflow_password@localhost:543
 
 - **Perfil no registo:** quem cria a conta escolhe o perfil (como no protótipo). Num sistema real seria atribuído por um administrador.
 - **Entrar sem limite de tentativas** nem recuperação da palavra-passe ("Esqueci-me da palavra-passe" aparece desativado).
+- **Sessão:** o JWT vai num cookie `HttpOnly` e `SameSite=Strict` (com `Secure` em produção), que o JavaScript da página não lê. "Sair" anula o token no servidor, por isso uma cópia dele deixa de funcionar; no browser só se guardam os dados do utilizador. Há um cookie por browser: para ter duas contas abertas ao mesmo tempo, usa uma janela privada (num segundo separador normal, o primeiro volta ao ecrã Entrar em vez de agir como a conta nova).
+- **Dados por perfil:** a API só devolve ao Cliente os pedidos não rejeitados e os seus; a pontuação, o impacto, o esforço e quem submeteu cada pedido ficam só para a equipa.
+- **Limites:** no máximo 10 tentativas de entrada por IP e email em 15 minutos, e 10 contas novas por IP numa hora (contadores em memória; devolve 429). A API manda cabeçalhos de proteção e não anuncia a framework.
+- **`JWT_SECRET`:** sem ele a API gera um aleatório em cada arranque; valores de exemplo ou com menos de 32 caracteres são recusados, e em produção é obrigatório.
 - **API só local:** escuta em `127.0.0.1` (`HOST`); com o registo aberto, expô-la à rede deixaria qualquer pessoa criar uma conta de Product Owner.
 - **IA simulada:** `HeuristicEstimator` dá impacto e esforço fixos por categoria; a fórmula de prioridade é real. Trocar por uma chamada à LLM API.
 - **Títulos duplicados:** comparação por igualdade (sem maiúsculas, acentos e espaços extra).
 - **Milestones:** escolhe-se a funcionalidade e depois a milestone, em vez de arrastar e largar.
-- **Comentários:** o autor aparece pelo nome da conta; as menções com `@` ainda não são tratadas.
+- **Comentários:** o autor aparece pelo nome da conta. Escrever `@` sugere os nomes da equipa; quem é mencionado recebe uma notificação e o `@Nome` passa a ser uma ligação ao perfil (nome, perfil e equipas). Só se mencionam developers, Product Owners e Scrum Masters.
+- **PDF das métricas:** é feito no próprio browser, só com texto (sem gráficos), para não acrescentar bibliotecas.
 - **Tokens de desenvolvimento** (`GET /api/dev/token`, `ENABLE_DEV_TOKENS`): só para testes, vêm desligados e o servidor recusa arrancar com eles em produção.
 
 ## Origem

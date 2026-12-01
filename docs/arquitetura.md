@@ -125,15 +125,15 @@ Transições permitidas: `EM_ANALISE` → `APROVADO` ou `REJEITADO` (só a PO, u
 |---|---|---|---|---|
 | Conta | `RegisterUser`, `LoginUser` · Autenticação | `POST /api/auth/register`, `POST /api/auth/login` | `users` | implementado |
 | UC1 (US2) | `SubmitFeature` · Feature & Voting | `GET`, `POST /api/features` (corpo com categoria e tags) | `features`, `state_transition_logs` | implementado |
-| UC2 (US1) | `PrioritizeBacklogAI` · AI Orchestrator | `POST /api/backlog/ai-prioritize` (corpo `apply`: `false` só sugere, `true` ou sem corpo grava) | `features` (pontuação, impacto, esforço) | implementado (síncrono) |
+| UC2 (US1) | `PrioritizeBacklogAI` · AI Orchestrator | `POST /api/backlog/ai-prioritize` (corpo `apply`: `false` só sugere, `true` ou sem corpo grava) e `PATCH /api/features/:id/priority` (a PO fixa a prioridade à mão; a IA já não a recalcula) | `features` (pontuação, impacto, esforço, `manual_priority`), `priority_adjustments` | implementado (síncrono) |
 | Decisão da PO | `ReviewFeature` · Feature & Voting | `PATCH /api/features/:id/status` (corpo `status` e, ao rejeitar, `reason`) | `features`, `state_transition_logs` | implementado |
-| UC3 (US3) | Roadmap & Milestone (equipas) | `PATCH /api/features/:id/assign-team` | `teams` | por fazer |
-| UC4 (US4) | Roadmap & Milestone (grafo) | `GET /api/roadmap/dependencies` | `feature_dependencies` | por fazer |
+| UC3 (US3) | Roadmap & Milestone (equipas) | `POST /api/features/:id/assignment` (equipa, sprint e developer), `GET, POST /api/teams`, `GET, POST /api/sprints`, `GET /api/developers` | `teams`, `team_members`, `sprints`, `features` (`team_id`, `sprint_id`, `assignee_id`) | implementado |
+| UC4 (US4) | Roadmap & Milestone (grafo) | `GET /api/roadmap?sprintId`, `POST /api/features/:id/dependencies`, `DELETE /api/features/:id/dependencies/:dependsOnId` | `feature_dependencies` | implementado |
 | UC5 (US5) | `VoteFeature` · Feature & Voting | `POST /api/features/:id/votes` | `votes` | implementado |
-| UC6 (US6) | Agile Metrics Engine | `GET /api/metrics?teamId&sprintId` e `GET /api/metrics/export?format=pdf\|csv` *(propostos)* | `state_transition_logs` | por fazer |
-| UC7 (US7) | `AddComment`, `ListComments` · Collaboration | `GET`, `POST /api/features/:id/comments` | `comments` | implementado (CA1) |
+| UC6 (US6) | Agile Metrics Engine | `GET /api/metrics?teamId&sprintId` (a exportação em CSV e em PDF é feita no ecrã) | datas de início e de fim dos pedidos (`started_at`, `completed_at`), gravadas junto de `state_transition_logs` | implementado |
+| UC7 (US7) | `AddComment`, `ListComments`, `ListPeople`, `GetPerson` · Collaboration | `GET`, `POST /api/features/:id/comments`, `GET /api/users` (nomes para o `@`) e `GET /api/users/:id` (perfil) | `comments` (com as menções) | implementado |
 | UC8 (US8) | `CreateMilestone`, `ListMilestones`, `AssignFeatureToMilestone` · Roadmap & Milestone | `GET`, `POST /api/milestones` e `POST /api/milestones/:id/features` | `milestones`, `features.milestone_id` | implementado |
-| Notificações | `NotifyUser` · Notification Service | interno (sem endpoint) | `notifications` *(proposta)* | por fazer |
+| Notificações | `Notifier` · Notification Service | `GET /api/notifications` e `POST /api/notifications/:id/read` (as notificações criam-se ao atribuir um pedido) | `notifications` | implementado (email simulado) |
 
 Notas: o desenho previa `ManageMilestones` e `PATCH /api/features/:id/milestone`; no código o caso de uso ficou dividido em três e a associação parte da milestone. A tabela dos comentários chama-se `comments` (no desenho, `Task_Comments`).
 
@@ -150,8 +150,8 @@ Notas: o desenho previa `ManageMilestones` e `PATCH /api/features/:id/milestone`
 |---|---|---|
 | IA assíncrona, num worker, com uma LLM API | `HeuristicEstimator`: impacto e esforço fixos por categoria; corre dentro do pedido; a PO vê a sugestão e só a grava ao carregar em "Aplicar" | Chamar a LLM API a partir de um worker; o ciclo é sequencial de propósito. |
 | Editor drag-and-drop de milestones | Lista de escolha ("Aprovadas sem milestone") | Arrastar e largar. |
-| Autenticação com login | Login real (`/api/auth`): palavra-passe com scrypt, JWT de 8 horas e sessão no browser. **Atalhos:** o perfil é escolhido no registo, não há limite de tentativas nem recuperação da palavra-passe. Os tokens de desenvolvimento (`ENABLE_DEV_TOKENS`) ficam só para testes e vêm desligados; a API só escuta em `127.0.0.1` (`HOST`). | Perfis atribuídos por um administrador, limitador de tentativas e recuperação da palavra-passe. |
-| Notification Service | não existe | Serviço com email; ver US3 CA3 e US7 CA2. |
+| Autenticação com login | Login real (`/api/auth`): palavra-passe com scrypt, JWT de 8 horas num cookie `HttpOnly` e `SameSite=Strict`, que o JavaScript não lê. **Atalhos:** o registo cria sempre um Cliente (os outros perfis não se atribuem pela aplicação), não há limite de tentativas nem recuperação da palavra-passe. Os tokens de desenvolvimento (`ENABLE_DEV_TOKENS`) ficam só para testes e vêm desligados; a API só escuta em `127.0.0.1` (`HOST`). | Perfis atribuídos por um administrador, limitador de tentativas e recuperação da palavra-passe. |
+| Notification Service | simplificado | Guarda a notificação e chama um `EmailSender`, que hoje escreve na consola (`LogEmailSender`); falta um serviço de email real. Notificam a atribuição (US3 CA3) e as menções num comentário (US7 CA2). |
 | Equipas, dependências, métricas | não existem | US3, US4 e US6. |
 | Persistência PostgreSQL | repositórios em memória (sem `DATABASE_URL`) ou PostgreSQL | Já está; o esquema é o do José Baltazar, adaptado. |
 

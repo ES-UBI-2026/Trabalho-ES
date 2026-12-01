@@ -4,6 +4,7 @@ const toComment = (r) => ({
   authorId: r.author_id,
   authorName: r.author_name,
   text: r.text,
+  mentions: r.mentions ?? [],
   createdAt: r.created_at,
 });
 
@@ -15,8 +16,8 @@ export class PostgresCommentRepository {
 
   async add(c) {
     await this.pool.query(
-      'INSERT INTO comments (id, feature_id, author_id, author_name, text, created_at) VALUES ($1, $2, $3, $4, $5, $6)',
-      [c.id, c.featureId, c.authorId, c.authorName, c.text, c.createdAt],
+      'INSERT INTO comments (id, feature_id, author_id, author_name, text, mentions, created_at) VALUES ($1, $2, $3, $4, $5, $6, $7)',
+      [c.id, c.featureId, c.authorId, c.authorName, c.text, JSON.stringify(c.mentions ?? []), c.createdAt],
     );
     return c;
   }

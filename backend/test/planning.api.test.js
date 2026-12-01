@@ -119,3 +119,18 @@ test('uma atribuição inválida: sem equipa, developer de fora, pedido não apr
   const draft = (await json(await app.call('POST', '/api/features', { tk: customer(), body: { title: 'Em análise', description: 'D' } }))).id;
   assert.equal((await assign(draft, { teamId: t.id, sprintId: s.id })).status, 409);
 });
+
+test('US6 CA3: as métricas filtram por equipa e sprint, e um filtro inválido dá 400', async () => {
+  const s = await sprint('Sprint métricas');
+  const t = await team(20, [tiago.id], 'Métricas');
+  const id = await approved('Para métricas');
+  await assign(id, { teamId: t.id, sprintId: s.id, assigneeId: tiago.id });
+  await app.call('PATCH', `/api/features/${id}/progress`, { tk: devToken(tiago), body: { status: 'CONCLUIDA' } });
+
+  const metrics = async (query) => json(await app.call('GET', `/api/metrics${query}`, { tk: sm() }));
+  assert.equal((await metrics(`?teamId=${t.id}`)).completed, 1);
+  assert.equal((await metrics(`?teamId=${t.id}&sprintId=${s.id}`)).features[0].title, 'Para métricas');
+  assert.equal((await metrics('?teamId=3b241101-e2bb-4255-8caf-4136c566a962')).completed, 0); // outra equipa
+  assert.equal((await app.call('GET', '/api/metrics?teamId=nao-e-um-id', { tk: sm() })).status, 400);
+  assert.equal((await app.call('GET', '/api/metrics?sprintId=x', { tk: sm() })).status, 400);
+});

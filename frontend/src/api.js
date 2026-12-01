@@ -53,7 +53,14 @@ export const makeApi = (onUnauthorized) => {
     setStatus: (id, status, reason) => call('PATCH', `/api/features/${id}/status`, reason ? { status, reason } : { status }),
     // O developer conclui o pedido que lhe foi atribuído (alimenta as métricas); o Scrum Master vê as métricas (US6).
     advanceFeature: (id, status) => call('PATCH', `/api/features/${id}/progress`, { status }),
-    getMetrics: () => call('GET', '/api/metrics'),
+    // US6 CA3: com equipa e/ou sprint só contam os pedidos dessa equipa ou sprint.
+    getMetrics: ({ teamId, sprintId } = {}) => {
+      const query = new URLSearchParams({ ...(teamId ? { teamId } : {}), ...(sprintId ? { sprintId } : {}) }).toString();
+      return call('GET', `/api/metrics${query ? `?${query}` : ''}`);
+    },
+    // A equipa (para o "@" nos comentários) e o perfil de cada pessoa.
+    listPeople: () => call('GET', '/api/users'),
+    getPerson: (id) => call('GET', `/api/users/${id}`),
     listMilestones: () => call('GET', '/api/milestones'),
     createMilestone: (data) => call('POST', '/api/milestones', data),
     assignToMilestone: (milestoneId, featureId) => call('POST', `/api/milestones/${milestoneId}/features`, { featureId }),

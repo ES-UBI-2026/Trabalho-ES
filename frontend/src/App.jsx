@@ -11,6 +11,7 @@ import Roadmap from './Roadmap.jsx';
 import SprintBacklog from './SprintBacklog.jsx';
 import MyRequests from './MyRequests.jsx';
 import ProductBacklog from './ProductBacklog.jsx';
+import Profile from './Profile.jsx';
 import Sidebar from './Sidebar.jsx';
 import SubmitFeatureForm from './SubmitFeatureForm.jsx';
 import { clearSession, loadSession, saveSession } from './session.js';
@@ -51,6 +52,7 @@ function CustomerPortal({ api, user, onLogout }) {
 function StaffPortal({ api, user, onLogout, unread, onNotificationsChange }) {
   const [page, setPage] = useState('backlog');
   const [detail, setDetail] = useState(null); // pedido aberto no detalhe (M7)
+  const [profile, setProfile] = useState(null); // perfil aberto a partir de uma menção
   const [query, setQuery] = useState('');
   const searchRef = useRef(null);
 
@@ -69,9 +71,11 @@ function StaffPortal({ api, user, onLogout, unread, onNotificationsChange }) {
   const navigate = (id) => {
     setPage(id);
     setDetail(null);
+    setProfile(null);
   };
 
   function screen() {
+    if (profile) return <Profile api={api} id={profile} onBack={() => setProfile(null)} />; // voltar mostra o detalhe onde estava
     if (detail) {
       return (
         <FeatureComments
@@ -82,6 +86,7 @@ function StaffPortal({ api, user, onLogout, unread, onNotificationsChange }) {
           canAdvance={user.role === 'SOFTWARE_DEVELOPER'}
           canLink={user.role === 'SOFTWARE_DEVELOPER' || user.role === 'PRODUCT_OWNER'}
           onChange={setDetail}
+          onOpenProfile={setProfile}
         />
       );
     }

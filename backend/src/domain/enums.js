@@ -29,3 +29,5 @@ export const Role = Object.freeze({
   SOFTWARE_DEVELOPER: 'SOFTWARE_DEVELOPER',
   SCRUM_MASTER: 'SCRUM_MASTER',
 });
+
+export const STAFF_ROLES = Object.freeze([Role.PRODUCT_OWNER, Role.SOFTWARE_DEVELOPER, Role.SCRUM_MASTER]);

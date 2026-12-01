@@ -300,9 +300,9 @@ export default function SprintBacklog({ api }) {
                 <li key={f.id}>
                   <div className="body">
                     <strong>{f.title}</strong>
-                    <span className="muted">
+                    <p className="muted">
                       {teamList.find((t) => t.id === f.teamId)?.name ?? 'Equipa'} · {f.assigneeId ? (nameOf.get(f.assigneeId) ?? 'Developer') : 'Sem developer'} · {points(f.effort)}
-                    </span>
+                    </p>
                   </div>
                   <span className={`status status-${f.status}`}>{f.status === 'CONCLUIDA' ? 'Concluída' : 'Em desenvolvimento'}</span>
                 </li>

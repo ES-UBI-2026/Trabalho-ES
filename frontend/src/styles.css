@@ -119,6 +119,13 @@ legend { padding: 0; margin-bottom: 6px; font-size: 13px; font-weight: 500; }
 .deps { margin: 0; padding: 0; list-style: none; }
 .deps-list { margin: 0 0 16px; padding-left: 18px; }
 
+/* Menções (US7 CA2) */
+.mention { min-height: 0; padding: 0; border: 0; background: none; color: var(--text); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; }
+span.mention { cursor: default; text-decoration: none; }
+.suggestions { margin: 4px 0; padding: 4px; list-style: none; border: 1px solid var(--border); border-radius: var(--radius); }
+.suggestions button { min-height: 28px; border: 0; background: none; text-align: left; }
+.suggestions button:hover { background: var(--bg-hover); }
+
 /* Dashboard (US6) */
 .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: 12px; margin: 0 0 24px; }
 .metric { padding: 12px 14px; border: 1px solid var(--border); border-radius: var(--radius); }

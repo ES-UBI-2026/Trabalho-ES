@@ -1,9 +1,40 @@
 import { useCallback, useState } from 'react';
-import { CATEGORY_LABEL, STATUS_LABEL, TAG_LABEL, impactLevel, points } from './labels.js';
+import { CATEGORY_LABEL, ROLE_TITLE, STATUS_LABEL, TAG_LABEL, impactLevel, points } from './labels.js';
 import { timeAgo } from './time.js';
 import { useList } from './useFeatures.js';
 
 const NO_MILESTONES = () => Promise.resolve({ status: 200, body: [] });
+const NO_PEOPLE = () => Promise.resolve({ status: 200, body: [] });
+const fold = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// US7 CA2: no texto do comentário, cada "@Nome" de quem foi mencionado passa a ser uma ligação ao perfil.
+function CommentText({ text, mentions, onOpenProfile }) {
+  if (!mentions?.length) return text;
+  const people = [...mentions].sort((a, b) => b.name.length - a.name.length);
+  const pattern = new RegExp(`@(${people.map((p) => escapeRe(p.name)).join('|')})(?![\\p{L}\\p{N}_])`, 'giu');
+  const parts = [];
+  let last = 0;
+  for (const match of text.matchAll(pattern)) {
+    const person = people.find((p) => p.name.toLowerCase() === match[1].toLowerCase());
+    parts.push(text.slice(last, match.index));
+    parts.push(
+      onOpenProfile ? (
+        <button key={match.index} type="button" className="mention" onClick={() => onOpenProfile(person.id)}>
+          @{match[1]}
+        </button>
+      ) : (
+        <span key={match.index} className="mention">
+          @{match[1]}
+        </span>
+      ),
+    );
+    last = match.index + match[0].length;
+  }
+  parts.push(text.slice(last));
+  return parts;
+}
+
 const NO_ROADMAP = () => Promise.resolve({ status: 200, body: { features: [], dependencies: [] } });
 
 // O developer atribuído conclui o pedido em desenvolvimento (alimenta o Dashboard, US6). Começar é a Product Owner atribuí-lo a uma equipa.
@@ -13,11 +44,12 @@ const NEXT_ACTION = {
 
 // UC7 / US7 (M7): detalhe da funcionalidade, com o estado ao lado e os comentários.
 // shortcut: as menções com @ (US7 CA2) ainda não são tratadas; o texto fica como foi escrito.
-export default function FeatureComments({ api, feature, onBack, backLabel = 'Backlog', canAdvance = false, canLink = false, onChange }) {
+export default function FeatureComments({ api, feature, onBack, backLabel = 'Backlog', canAdvance = false, canLink = false, onChange, onOpenProfile }) {
   const fetchComments = useCallback(() => api.listComments(feature.id), [api, feature.id]);
   const { items, error, reload } = useList(fetchComments);
   const milestones = useList(api.listMilestones ?? NO_MILESTONES); // só para o nome da milestone; se falhar, mostra "—"
   const roadmap = useList(api.getRoadmap ?? NO_ROADMAP); // dependências (US4): "Depende de"
+  const people = useList(api.listPeople ?? NO_PEOPLE); // nomes para sugerir quando se escreve "@"
   const [linkTarget, setLinkTarget] = useState('');
   const [linkProblem, setLinkProblem] = useState(null);
   const [text, setText] = useState('');
@@ -60,6 +92,11 @@ export default function FeatureComments({ api, feature, onBack, backLabel = 'Bac
   }
 
   const milestone = (milestones.items ?? []).find((m) => m.id === feature.milestoneId);
+
+  // Quem está a escrever "@Ti…" no fim do texto vê os nomes da equipa que começam assim.
+  const typing = /(^|\s)@([\p{L}\p{N}]*(?: [\p{L}\p{N}]*)?)$/u.exec(text);
+  const suggestions = typing ? (people.items ?? []).filter((p) => fold(p.name).startsWith(fold(typing[2]))).slice(0, 5) : [];
+  const pick = (person) => setText(`${text.slice(0, typing.index + typing[1].length)}@${person.name} `);
 
   const nodes = roadmap.items?.features ?? [];
   const nodeById = new Map(nodes.map((n) => [n.id, n]));
@@ -115,7 +152,9 @@ export default function FeatureComments({ api, feature, onBack, backLabel = 'Bac
                     <strong>{c.authorName ?? c.authorId}</strong>
                     <span>{timeAgo(c.createdAt)}</span>
                   </div>
-                  <p>{c.text}</p>
+                  <p>
+                    <CommentText text={c.text} mentions={c.mentions} onOpenProfile={onOpenProfile} />
+                  </p>
                 </li>
               ))}
             </ul>
@@ -134,7 +173,19 @@ export default function FeatureComments({ api, feature, onBack, backLabel = 'Bac
               onChange={(e) => setText(e.target.value)}
               onKeyDown={(e) => (e.ctrlKey || e.metaKey) && e.key === 'Enter' && send()}
             />
-            <p className="hint">Ctrl + Enter para enviar</p>
+            {suggestions.length > 0 && (
+              <ul className="suggestions" aria-label="Sugestões de menção">
+                {suggestions.map((p) => (
+                  <li key={p.id}>
+                    <button type="button" onClick={() => pick(p)}>
+                      @{p.name}
+                    </button>{' '}
+                    <span className="muted">{ROLE_TITLE[p.role] ?? p.role}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p className="hint">Ctrl + Enter para enviar · @ para mencionar alguém da equipa</p>
           </div>
           {problem === 'empty' && (
             <p className="error" role="alert">

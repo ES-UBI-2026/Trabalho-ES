@@ -92,3 +92,15 @@ test('comentários: guarda, ordena por data e separa por funcionalidade', { skip
     ['dev-sofia', 'Segundo'],
   ]);
 });
+
+test('o comentário guarda as menções com o id e o nome', { skip }, async () => {
+  const f = createFeatureRequest({ title: 'Menções no Postgres', description: 'Teste', submitterId: OWNER });
+  await features.add(f);
+  const mentions = [{ id: 'a-user', name: 'Tiago Silva' }];
+  await comments.add(createComment({ featureId: f.id, authorId: 'u1', authorName: 'Sofia', text: 'Vê isto, @Tiago Silva', mentions }));
+  await comments.add(createComment({ featureId: f.id, authorId: 'u1', authorName: 'Sofia', text: 'Sem menções' }));
+
+  const [first, second] = await comments.listByFeature(f.id);
+  assert.deepEqual(first.mentions, mentions);
+  assert.deepEqual(second.mentions, []);
+});

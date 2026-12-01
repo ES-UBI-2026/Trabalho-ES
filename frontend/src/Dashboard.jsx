@@ -1,5 +1,8 @@
-import { useCallback } from 'react';
+import { useCallback, useState } from 'react';
+import { buildPdf } from './pdf.js';
 import { useList } from './useFeatures.js';
+
+const NO_LIST = () => Promise.resolve({ status: 200, body: [] });
 
 // Horas até 2 dias; depois, dias com uma casa decimal (vírgula, como em português).
 const comma = (n) => String(n).replace('.', ',');
@@ -7,12 +10,31 @@ const duration = (hours) => (hours == null ? '—' : hours < 48 ? `${comma(hours
 // O Excel interpreta uma célula que começa por = + - @ como fórmula.
 const safe = (text) => (/^[=+\-@]/.test(text) ? `'${text}` : text);
 
+function download(blob, name) {
+  const url = URL.createObjectURL(blob);
+  Object.assign(document.createElement('a'), { href: url, download: name }).click();
+  URL.revokeObjectURL(url);
+}
+
 function exportCsv(features) {
   const lines = ['Pedido;Lead Time (h);Cycle Time (h)', ...features.map((f) => `"${safe(f.title).replace(/"/g, '""')}";${comma(f.leadTimeHours ?? '')};${comma(f.cycleTimeHours ?? '')}`)];
-  const url = URL.createObjectURL(new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }));
-  const link = Object.assign(document.createElement('a'), { href: url, download: 'metricas-roadflow.csv' });
-  link.click();
-  URL.revokeObjectURL(url);
+  download(new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8' }), 'metricas-roadflow.csv');
+}
+
+// US6 CA2: o relatório em PDF mostra o que está no ecrã (os mesmos filtros e valores).
+function exportPdf(metrics, filterText) {
+  const lines = [
+    filterText,
+    `Gerado em ${new Date().toLocaleDateString('pt-PT')}`,
+    '',
+    `Lead Time médio: ${duration(metrics.averageLeadTimeHours)} (da submissão até Concluída)`,
+    `Cycle Time médio: ${duration(metrics.averageCycleTimeHours)} (de Em desenvolvimento até Concluída)`,
+    `Pedidos concluídos: ${metrics.completed}`,
+    '',
+    'Pedido  |  Lead Time  |  Cycle Time',
+    ...metrics.features.map((f) => `${f.title}  |  ${duration(f.leadTimeHours)}  |  ${duration(f.cycleTimeHours)}`),
+  ];
+  download(new Blob([buildPdf({ title: 'RoadFlow - Métricas', lines })], { type: 'application/pdf' }), 'metricas-roadflow.pdf');
 }
 
 function Bar({ label, hours, max }) {
@@ -28,64 +50,107 @@ function Bar({ label, hours, max }) {
 }
 
 // UC6 / US6 (M6): Lead Time e Cycle Time dos pedidos concluídos, só para o Scrum Master.
-// shortcut: só exporta CSV (não PDF) e não filtra por equipa nem por sprint (US6 CA2 e CA3); acrescentar quando houver equipas e sprints.
+// Os filtros por equipa e por sprint (CA3) atualizam os números e o que se exporta (CA2, em CSV ou PDF).
 export default function Dashboard({ api }) {
-  const fetchMetrics = useCallback(() => api.getMetrics(), [api]);
+  const [teamId, setTeamId] = useState('');
+  const [sprintId, setSprintId] = useState('');
+  const teams = useList(api.listTeams ?? NO_LIST);
+  const sprints = useList(api.listSprints ?? NO_LIST);
+  const fetchMetrics = useCallback(() => api.getMetrics({ teamId: teamId || undefined, sprintId: sprintId || undefined }), [api, teamId, sprintId]);
   const { items: metrics, error, reload } = useList(fetchMetrics);
+
+  const nameOf = (list, id, all) => (id ? (list.items ?? []).find((x) => x.id === id)?.name ?? id : all);
+  const filterText = `Equipa: ${nameOf(teams, teamId, 'todas')}  |  Sprint: ${nameOf(sprints, sprintId, 'todos')}`;
+
+  const filters = (
+    <div className="filters">
+      <select aria-label="Filtrar por equipa" value={teamId} onChange={(e) => setTeamId(e.target.value)}>
+        <option value="">Todas as equipas</option>
+        {(teams.items ?? []).map((t) => (
+          <option key={t.id} value={t.id}>
+            {t.name}
+          </option>
+        ))}
+      </select>
+      <select aria-label="Filtrar por sprint" value={sprintId} onChange={(e) => setSprintId(e.target.value)}>
+        <option value="">Todos os sprints</option>
+        {(sprints.items ?? []).map((s) => (
+          <option key={s.id} value={s.id}>
+            {s.name}
+          </option>
+        ))}
+      </select>
+    </div>
+  );
 
   if (error) {
     return (
-      <div className="state" role="alert">
-        <p>Não foi possível carregar as métricas.</p>
-        <button type="button" onClick={reload}>
-          Tentar novamente
-        </button>
-      </div>
+      <section>
+        <h2>Dashboard</h2>
+        {filters}
+        <div className="state" role="alert">
+          <p>Não foi possível carregar as métricas.</p>
+          <button type="button" onClick={reload}>
+            Tentar novamente
+          </button>
+        </div>
+      </section>
     );
   }
-  if (metrics === null) return <p className="state">A carregar métricas…</p>;
 
-  const max = Math.max(0, ...metrics.features.map((f) => f.leadTimeHours ?? 0));
+  const max = Math.max(0, ...(metrics?.features ?? []).map((f) => f.leadTimeHours ?? 0));
   return (
     <section>
       <h2>Dashboard</h2>
-      <div className="metrics">
-        <div className="metric">
-          <span>Lead Time médio</span>
-          <strong>{duration(metrics.averageLeadTimeHours)}</strong>
-          <small>da submissão até Concluída</small>
-        </div>
-        <div className="metric">
-          <span>Cycle Time médio</span>
-          <strong>{duration(metrics.averageCycleTimeHours)}</strong>
-          <small>de Em desenvolvimento até Concluída</small>
-        </div>
-        <div className="metric">
-          <span>Pedidos concluídos</span>
-          <strong>{metrics.completed}</strong>
-        </div>
-      </div>
-
-      {metrics.completed === 0 ? (
-        <div className="state">
-          <p>Ainda não há pedidos concluídos.</p>
-          <p className="muted">As métricas aparecem quando o developer concluir o primeiro pedido.</p>
-        </div>
+      {filters}
+      {metrics === null ? (
+        <p className="state">A carregar métricas…</p>
       ) : (
         <>
-          <h3>Por pedido</h3>
-          <ul className="bars">
-            {metrics.features.map((f) => (
-              <li key={f.id}>
-                <strong>{f.title}</strong>
-                <Bar label="Lead Time" hours={f.leadTimeHours} max={max} />
-                <Bar label="Cycle Time" hours={f.cycleTimeHours} max={max} />
-              </li>
-            ))}
-          </ul>
-          <button type="button" onClick={() => exportCsv(metrics.features)}>
-            Exportar CSV
-          </button>
+          <div className="metrics">
+            <div className="metric">
+              <span>Lead Time médio</span>
+              <strong>{duration(metrics.averageLeadTimeHours)}</strong>
+              <small>da submissão até Concluída</small>
+            </div>
+            <div className="metric">
+              <span>Cycle Time médio</span>
+              <strong>{duration(metrics.averageCycleTimeHours)}</strong>
+              <small>de Em desenvolvimento até Concluída</small>
+            </div>
+            <div className="metric">
+              <span>Pedidos concluídos</span>
+              <strong>{metrics.completed}</strong>
+            </div>
+          </div>
+
+          {metrics.completed === 0 ? (
+            <div className="state">
+              <p>{teamId || sprintId ? 'Nenhum pedido concluído com estes filtros.' : 'Ainda não há pedidos concluídos.'}</p>
+              <p className="muted">{teamId || sprintId ? 'Tente outra equipa ou outro sprint.' : 'As métricas aparecem quando o developer concluir o primeiro pedido.'}</p>
+            </div>
+          ) : (
+            <>
+              <h3>Por pedido</h3>
+              <ul className="bars">
+                {metrics.features.map((f) => (
+                  <li key={f.id}>
+                    <strong>{f.title}</strong>
+                    <Bar label="Lead Time" hours={f.leadTimeHours} max={max} />
+                    <Bar label="Cycle Time" hours={f.cycleTimeHours} max={max} />
+                  </li>
+                ))}
+              </ul>
+              <div className="row">
+                <button type="button" onClick={() => exportCsv(metrics.features)}>
+                  Exportar CSV
+                </button>
+                <button type="button" onClick={() => exportPdf(metrics, filterText)}>
+                  Exportar PDF
+                </button>
+              </div>
+            </>
+          )}
         </>
       )}
     </section>

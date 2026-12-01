@@ -219,3 +219,25 @@ test('a Product Owner abre o Sprint', async () => {
   await u.click(await screen.findByRole('button', { name: /^Sprint/ }));
   expect(await screen.findByText('Ainda não há sprints.')).toBeTruthy();
 });
+
+test('US7 CA2: clicar numa menção abre o perfil, e "Voltar" regressa ao pedido', async () => {
+  const feature = { id: 'f1', title: 'Modo escuro', description: 'Tema', status: 'APROVADO', category: 'INTERFACE', tags: [], votes: 0, createdAt: new Date().toISOString() };
+  const comment = { id: 'c1', featureId: 'f1', authorId: 'u9', authorName: 'Sofia Almeida', text: 'Vê isto, @Tiago Silva', mentions: [{ id: 'u2', name: 'Tiago Silva' }], createdAt: new Date().toISOString() };
+  stubApi({
+    'POST /api/auth/login': login(user('SOFTWARE_DEVELOPER', 'Ricardo Dev')),
+    'GET /api/features': respond(200, [feature]),
+    'GET /api/features/f1/comments': respond(200, [comment]),
+    'GET /api/users/u2': respond(200, { id: 'u2', name: 'Tiago Silva', role: 'SOFTWARE_DEVELOPER', teams: [{ id: 't1', name: 'Alfa' }] }),
+  });
+  const u = userEvent.setup();
+  render(<App />);
+  await signIn(u);
+
+  await u.click(await screen.findByRole('button', { name: 'Abrir Modo escuro' }));
+  await u.click(await screen.findByRole('button', { name: '@Tiago Silva' }));
+  expect(await screen.findByRole('heading', { name: 'Tiago Silva' })).toBeTruthy();
+  expect(screen.getByText('Alfa')).toBeTruthy();
+
+  await u.click(screen.getByRole('button', { name: 'Voltar' }));
+  expect(await screen.findByText('Vê isto,', { exact: false })).toBeTruthy(); // de volta aos comentários do pedido
+});

@@ -12,6 +12,7 @@ import { CreateSprint, CreateTeam, ListDevelopers, ListSprints, ListTeams } from
 import { AssignFeatureToTeam } from '../usecases/AssignFeatureToTeam.js';
 import { AddDependency, GetRoadmap, RemoveDependency } from '../usecases/Roadmap.js';
 import { Notifier } from '../usecases/Notifier.js';
+import { GetPerson, ListPeople } from '../usecases/People.js';
 import { ListNotifications, MarkNotificationRead } from '../usecases/Notifications.js';
 import { InMemoryTeamRepository } from '../infrastructure/InMemoryTeamRepository.js';
 import { InMemorySprintRepository } from '../infrastructure/InMemorySprintRepository.js';
@@ -118,7 +119,9 @@ export function createApp({
   const createMilestone = new CreateMilestone(milestoneRepository);
   const listMilestones = new ListMilestones(milestoneRepository, featureRepository);
   const assignToMilestone = new AssignFeatureToMilestone(milestoneRepository, featureRepository);
-  const addComment = new AddComment(commentRepository, featureRepository);
+  const addComment = new AddComment(commentRepository, featureRepository, { users: userRepository, notifier });
+  const listPeople = new ListPeople(userRepository);
+  const getPerson = new GetPerson(userRepository, teamRepository);
   const listComments = new ListComments(commentRepository, featureRepository);
 
   // Express 5 encaminha para o middleware de erros as exceções dos handlers async.
@@ -189,7 +192,12 @@ export function createApp({
 
   // UC6 / US6: Lead Time e Cycle Time, só para o Scrum Master.
   app.get('/api/metrics', auth, requireRole(Role.SCRUM_MASTER), async (req, res) => {
-    res.json(await getMetrics.execute());
+    const { teamId, sprintId } = req.query;
+    const fields = {};
+    if (teamId !== undefined && !isUuid(teamId)) fields.teamId = 'inválida';
+    if (sprintId !== undefined && !isUuid(sprintId)) fields.sprintId = 'inválido';
+    if (Object.keys(fields).length) throw new ValidationError(fields);
+    res.json(await getMetrics.execute({ teamId, sprintId }));
   });
 
   // UC2 / US1: só a Product Owner aciona a priorização por IA.
@@ -253,6 +261,14 @@ export function createApp({
     if (!isUuid(sprintId)) fields.sprintId = 'obrigatório';
     if (Object.keys(fields).length) throw new ValidationError(fields);
     res.json(await assignToTeam.execute({ featureId: uuidParam(req.params.id), teamId, sprintId, assigneeId: assigneeId ?? null }));
+  });
+
+  // A equipa: nomes para o "@" nos comentários e o perfil de quem é mencionado.
+  app.get('/api/users', auth, requireRole(...STAFF), async (req, res) => {
+    res.json(await listPeople.execute());
+  });
+  app.get('/api/users/:id', auth, requireRole(...STAFF), async (req, res) => {
+    res.json(await getPerson.execute({ id: uuidParam(req.params.id) }));
   });
 
   // US4: dependências e Roadmap (a PO e os developers ligam os pedidos; a equipa consulta).

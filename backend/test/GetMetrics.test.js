@@ -48,3 +48,24 @@ test('sem pedidos concluídos não há médias', async () => {
   const m = await new GetMetrics(await repoWith({ title: 'A', status: 'APROVADO', created: '2026-11-02T00:00:00Z' })).execute();
   assert.deepEqual(m, { completed: 0, averageLeadTimeHours: null, averageCycleTimeHours: null, features: [] });
 });
+
+test('US6 CA3: filtra por equipa e por sprint, juntos ou separados', async () => {
+  const repo = new InMemoryFeatureRepository();
+  const add = async (title, teamId, sprintId) => {
+    const f = createFeatureRequest({ title, description: 'D', submitterId: 'h' }, at('2026-11-01T00:00:00Z'));
+    await repo.add({ ...f, status: 'CONCLUIDA', teamId, sprintId, startedAt: at('2026-11-02T00:00:00Z'), completedAt: at('2026-11-03T00:00:00Z') });
+  };
+  await add('Alfa S1', 'alfa', 's1');
+  await add('Alfa S2', 'alfa', 's2');
+  await add('Beta S1', 'beta', 's1');
+  await add('Antigo sem equipa', null, null);
+  const titles = async (filters) => (await new GetMetrics(repo).execute(filters)).features.map((f) => f.title).sort();
+
+  assert.equal((await titles()).length, 4);
+  assert.deepEqual(await titles({ teamId: 'alfa' }), ['Alfa S1', 'Alfa S2']);
+  assert.deepEqual(await titles({ sprintId: 's1' }), ['Alfa S1', 'Beta S1']);
+  assert.deepEqual(await titles({ teamId: 'alfa', sprintId: 's1' }), ['Alfa S1']);
+  assert.deepEqual(await titles({ teamId: 'ninguem' }), []);
+  const empty = await new GetMetrics(repo).execute({ teamId: 'ninguem' });
+  assert.deepEqual([empty.completed, empty.averageLeadTimeHours], [0, null]); // sem resultados não há médias
+});

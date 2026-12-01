@@ -8,15 +8,16 @@ const average = (values) => {
 };
 
 // US6: Lead Time (de "Em análise" até "Concluída") e Cycle Time (de "Em desenvolvimento" até "Concluída"), em horas.
-// shortcut: sem filtro por equipa nem por sprint (US6 CA3), porque ainda não há equipas nem sprints.
+// US6 CA3: filtra por equipa e/ou sprint (só contam os pedidos atribuídos a essa equipa ou sprint).
 export class GetMetrics {
   constructor(featureRepository) {
     this.repo = featureRepository;
   }
 
-  async execute() {
+  async execute({ teamId, sprintId } = {}) {
     const features = (await this.repo.list())
       .filter((f) => f.status === FeatureStatus.CONCLUIDA && f.completedAt)
+      .filter((f) => (!teamId || f.teamId === teamId) && (!sprintId || f.sprintId === sprintId))
       .sort((a, b) => new Date(b.completedAt) - new Date(a.completedAt))
       .map((f) => ({
         id: f.id,

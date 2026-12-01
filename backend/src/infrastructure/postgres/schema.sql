@@ -80,6 +80,9 @@ CREATE TABLE IF NOT EXISTS priority_adjustments (
   created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+-- Menções com @ nos comentários (US7 CA2): lista de { id, name }.
+ALTER TABLE comments ADD COLUMN IF NOT EXISTS mentions JSONB NOT NULL DEFAULT '[]';
+
 -- Tokens anulados pelo "Sair" (apagam-se depois de expirarem).
 CREATE TABLE IF NOT EXISTS revoked_tokens (
   jti TEXT PRIMARY KEY,

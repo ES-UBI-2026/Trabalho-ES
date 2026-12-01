@@ -203,3 +203,62 @@ test('um developer que não é o atribuído vê porque não pode concluir o pedi
 
   expect(await screen.findByText(/Este pedido foi atribuído a outro developer ou equipa/)).toBeTruthy();
 });
+
+const person = (id, name, role = 'SOFTWARE_DEVELOPER') => ({ id, name, role });
+const mentioned = [{ id: 'u2', name: 'Tiago Silva' }];
+
+test('US7 CA2: o "@Nome" mencionado é uma ligação ao perfil', async () => {
+  const onOpenProfile = vi.fn();
+  const user = userEvent.setup();
+  render(<FeatureComments api={apiWith([comment({ text: 'Vê isto, @Tiago Silva, por favor', mentions: mentioned })])} feature={feature} onBack={() => {}} onOpenProfile={onOpenProfile} />);
+
+  const link = await screen.findByRole('button', { name: '@Tiago Silva' });
+  expect(link.closest('p').textContent).toBe('Vê isto, @Tiago Silva, por favor');
+  await user.click(link);
+  expect(onOpenProfile).toHaveBeenCalledWith('u2');
+});
+
+test('um "@" sem pessoa mencionada fica como texto, e sem onOpenProfile a menção não é um botão', async () => {
+  render(<FeatureComments api={apiWith([comment({ id: 'c1', text: 'Escrevi @Ninguém', mentions: [] }), comment({ id: 'c2', text: 'Olá @Tiago Silva', mentions: mentioned })])} feature={feature} onBack={() => {}} />);
+
+  expect(await screen.findByText('Escrevi @Ninguém')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: '@Tiago Silva' })).toBeNull();
+  expect(screen.getByText('@Tiago Silva').className).toBe('mention');
+});
+
+test('mais do que uma menção, e a maiúscula do que se escreveu fica como foi escrita', async () => {
+  const text = 'cc @tiago silva e @Sofia Almeida';
+  render(<FeatureComments api={apiWith([comment({ text, mentions: [...mentioned, { id: 'u3', name: 'Sofia Almeida' }] })])} feature={feature} onBack={() => {}} onOpenProfile={() => {}} />);
+  expect(await screen.findByRole('button', { name: '@tiago silva' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: '@Sofia Almeida' })).toBeTruthy();
+});
+
+test('US7 CA2: ao escrever "@" aparecem as sugestões da equipa e escolher uma completa o nome', async () => {
+  const listPeople = vi.fn().mockResolvedValue({ status: 200, body: [person('u2', 'Tiago Silva'), person('u3', 'Sofia Almeida', 'PRODUCT_OWNER')] });
+  const user = userEvent.setup();
+  render(<FeatureComments api={apiWith([], { listPeople })} feature={feature} onBack={() => {}} />);
+  await screen.findByText('Ainda não há comentários.');
+
+  const box = screen.getByLabelText('Comentário');
+  await user.type(box, 'Podes ver, @ti');
+  const suggestion = await screen.findByRole('button', { name: '@Tiago Silva' });
+  expect(screen.queryByRole('button', { name: '@Sofia Almeida' })).toBeNull(); // só as que começam por "ti"
+  await user.click(suggestion);
+
+  expect(box.value).toBe('Podes ver, @Tiago Silva ');
+  expect(screen.queryByRole('list', { name: 'Sugestões de menção' })).toBeNull(); // já escolheu
+});
+
+test('sem "@" no fim do texto não há sugestões, e um "@" a meio de uma palavra também não as abre', async () => {
+  const listPeople = vi.fn().mockResolvedValue({ status: 200, body: [person('u2', 'Tiago Silva')] });
+  const user = userEvent.setup();
+  render(<FeatureComments api={apiWith([], { listPeople })} feature={feature} onBack={() => {}} />);
+  await screen.findByText('Ainda não há comentários.');
+
+  const box = screen.getByLabelText('Comentário');
+  await user.type(box, 'escreve para ti@');
+  expect(screen.queryByRole('list', { name: 'Sugestões de menção' })).toBeNull();
+  await user.clear(box);
+  await user.type(box, '@ti e depois mais texto');
+  expect(screen.queryByRole('list', { name: 'Sugestões de menção' })).toBeNull();
+});

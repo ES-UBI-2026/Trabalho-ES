@@ -42,9 +42,9 @@ export default function Notifications({ api, onChange }) {
             <li key={n.id} className={n.readAt ? 'read' : 'unread'}>
               <div className="body">
                 <strong>{n.message}</strong>
-                <span className="muted">
+                <p className="muted">
                   {timeAgo(n.createdAt)} · {n.readAt ? 'lida' : 'por ler'}
-                </span>
+                </p>
               </div>
               {!n.readAt && (
                 <button type="button" className="small" aria-label={`Marcar como lida: ${n.message}`} onClick={() => markRead(n)}>

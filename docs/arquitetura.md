@@ -130,8 +130,8 @@ Transições permitidas: `EM_ANALISE` → `APROVADO` ou `REJEITADO` (só a PO, u
 | UC3 (US3) | Roadmap & Milestone (equipas) | `POST /api/features/:id/assignment` (equipa, sprint e developer), `GET, POST /api/teams`, `GET, POST /api/sprints`, `GET /api/developers` | `teams`, `team_members`, `sprints`, `features` (`team_id`, `sprint_id`, `assignee_id`) | implementado |
 | UC4 (US4) | Roadmap & Milestone (grafo) | `GET /api/roadmap?sprintId`, `POST /api/features/:id/dependencies`, `DELETE /api/features/:id/dependencies/:dependsOnId` | `feature_dependencies` | implementado |
 | UC5 (US5) | `VoteFeature` · Feature & Voting | `POST /api/features/:id/votes` | `votes` | implementado |
-| UC6 (US6) | Agile Metrics Engine | `GET /api/metrics` (a exportação em CSV é feita no ecrã); o filtro por `teamId` e `sprintId` e o PDF ficam por fazer | datas de início e de fim dos pedidos (`started_at`, `completed_at`), gravadas junto de `state_transition_logs` | implementado, sem filtros |
-| UC7 (US7) | `AddComment`, `ListComments` · Collaboration | `GET`, `POST /api/features/:id/comments` | `comments` | implementado (CA1) |
+| UC6 (US6) | Agile Metrics Engine | `GET /api/metrics?teamId&sprintId` (a exportação em CSV e em PDF é feita no ecrã) | datas de início e de fim dos pedidos (`started_at`, `completed_at`), gravadas junto de `state_transition_logs` | implementado |
+| UC7 (US7) | `AddComment`, `ListComments`, `ListPeople`, `GetPerson` · Collaboration | `GET`, `POST /api/features/:id/comments`, `GET /api/users` (nomes para o `@`) e `GET /api/users/:id` (perfil) | `comments` (com as menções) | implementado |
 | UC8 (US8) | `CreateMilestone`, `ListMilestones`, `AssignFeatureToMilestone` · Roadmap & Milestone | `GET`, `POST /api/milestones` e `POST /api/milestones/:id/features` | `milestones`, `features.milestone_id` | implementado |
 | Notificações | `Notifier` · Notification Service | `GET /api/notifications` e `POST /api/notifications/:id/read` (as notificações criam-se ao atribuir um pedido) | `notifications` | implementado (email simulado) |
 
@@ -151,7 +151,7 @@ Notas: o desenho previa `ManageMilestones` e `PATCH /api/features/:id/milestone`
 | IA assíncrona, num worker, com uma LLM API | `HeuristicEstimator`: impacto e esforço fixos por categoria; corre dentro do pedido; a PO vê a sugestão e só a grava ao carregar em "Aplicar" | Chamar a LLM API a partir de um worker; o ciclo é sequencial de propósito. |
 | Editor drag-and-drop de milestones | Lista de escolha ("Aprovadas sem milestone") | Arrastar e largar. |
 | Autenticação com login | Login real (`/api/auth`): palavra-passe com scrypt, JWT de 8 horas num cookie `HttpOnly` e `SameSite=Strict`, que o JavaScript não lê. **Atalhos:** o registo cria sempre um Cliente (os outros perfis não se atribuem pela aplicação), não há limite de tentativas nem recuperação da palavra-passe. Os tokens de desenvolvimento (`ENABLE_DEV_TOKENS`) ficam só para testes e vêm desligados; a API só escuta em `127.0.0.1` (`HOST`). | Perfis atribuídos por um administrador, limitador de tentativas e recuperação da palavra-passe. |
-| Notification Service | simplificado | Guarda a notificação e chama um `EmailSender`, que hoje escreve na consola (`LogEmailSender`); falta um serviço de email real. Só a atribuição notifica (US3 CA3); as menções (US7 CA2) ainda não. |
+| Notification Service | simplificado | Guarda a notificação e chama um `EmailSender`, que hoje escreve na consola (`LogEmailSender`); falta um serviço de email real. Notificam a atribuição (US3 CA3) e as menções num comentário (US7 CA2). |
 | Equipas, dependências, métricas | não existem | US3, US4 e US6. |
 | Persistência PostgreSQL | repositórios em memória (sem `DATABASE_URL`) ou PostgreSQL | Já está; o esquema é o do José Baltazar, adaptado. |
 

@@ -153,12 +153,12 @@ Formato: *Considerando / Se / Então*, como na versão do Sprint 2. O texto mant
 - Se aceder ao separador de Dashboards analíticos
 - Então o sistema gera e apresenta gráficos detalhados para Lead Time e Cycle Time
 
-**CA2 — Exportação de métricas** *(implementado em CSV; o PDF fica por fazer)*
+**CA2 — Exportação de métricas** *(implementado em CSV e em PDF; o PDF é só texto)*
 - Considerando que o **Scrum Master** está no separador de Dashboards analíticos
 - Se clicar na opção de exportar relatório
 - Então o sistema descarrega automaticamente um documento em PDF ou CSV com as métricas apresentadas
 
-**CA3 — Filtragem de métricas** *(por fazer: as equipas e os sprints já existem, falta o filtro no Dashboard)*
+**CA3 — Filtragem de métricas** *(implementado)*
 - Considerando que o **Scrum Master** visualiza os dashboards analíticos
 - Se aplicar filtros específicos por Equipa ou por Sprint
 - Então os gráficos atualizam instantaneamente para refletir apenas os dados correspondentes aos parâmetros selecionados
@@ -177,7 +177,7 @@ Formato: *Considerando / Se / Então*, como na versão do Sprint 2. O texto mant
 - E o comentário fica visível para os restantes intervenientes da funcionalidade
 - *O mesmo vale para a Product Owner e o Scrum Master (cenário C7). O Customer não comenta.*
 
-**CA2 — Menção de outros utilizadores** *(por fazer)*
+**CA2 — Menção de outros utilizadores** *(implementado: ao escrever `@` aparecem sugestões; só se mencionam developers, Product Owners e Scrum Masters)*
 - Considerando que o Software Developer tem uma sessão ativa
 - Se inserir o caractere '@' seguido do nome de outro utilizador registado durante a escrita do comentário
 - Então o sistema cria uma hiperligação para o perfil do utilizador

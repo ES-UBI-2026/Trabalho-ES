@@ -15,17 +15,17 @@ A interface segue o protótipo final (14 ecrãs). A comparação ecrã a ecrã e
 | US1 Priorizar com IA (UC2, M1) | feito (CA1, CA2, CA3; sugerir, aplicar e fixar a prioridade à mão) | feito | sim |
 | Aprovar ou rejeitar pedidos (passo das atividades) | feito | feito (coluna "Ações" do M1) | sim |
 | US8 Milestones (UC8, M8) | feito (CA1, CA2) | feito | sim |
-| US7 Comentários (UC7, M7) | feito (CA1) | feito (parte do M7) | sim |
-| US6 Dashboard (UC6, M6) | feito (CA1: Lead Time e Cycle Time; exportar em CSV) | feito (só o Scrum Master) | sim |
+| US7 Comentários (UC7, M7) | feito (CA1, CA2: menções com `@`, ligação ao perfil e notificação) | feito (parte do M7) | sim |
+| US6 Dashboard (UC6, M6) | feito (CA1, CA2, CA3: Lead Time e Cycle Time, exportar em CSV e PDF, filtros por equipa e sprint) | feito (só o Scrum Master) | sim |
 | US3 Sprint (UC3, M3) | feito (CA1, CA2, CA3: equipas, sprints, capacidade em pontos e atribuição) | feito (só a Product Owner) | sim |
 | US4 Roadmap (UC4, M4) | feito (CA1, CA2: dependências sem ciclos e filtro por sprint) | feito (diagrama com setas) | sim |
 | Notificações (Notification Service) | feito (a atribuição notifica o developer; o email é simulado) | feito (total por ler na sidebar) | sim |
 
-Começar um pedido é a Product Owner atribuí-lo a uma equipa (passa a "Em desenvolvimento"); o developer atribuído conclui-o no detalhe do pedido. São estas datas que dão o Lead Time e o Cycle Time do Dashboard. Por fazer: filtros do Dashboard por equipa e sprint (US6 CA3) e exportar em PDF, anexo de ficheiro (US2 CA4), menções com `@` (US7 CA2), recuperar a palavra-passe, o envio de emails a sério (hoje escreve na consola) e, do M7, o texto da história, a lista de critérios e as ligações.
+Começar um pedido é a Product Owner atribuí-lo a uma equipa (passa a "Em desenvolvimento"); o developer atribuído conclui-o no detalhe do pedido. São estas datas que dão o Lead Time e o Cycle Time do Dashboard. Por fazer: anexo de ficheiro (US2 CA4), recuperar a palavra-passe, o envio de emails a sério (hoje escreve na consola) e, do M7, o texto da história, a lista de critérios e as ligações.
 
 **Perfis** (quem cria uma conta fica sempre Cliente; as contas dos outros perfis são as de demonstração): o Cliente submete, vota e vê os seus pedidos, no telemóvel; a Product Owner vê o backlog, sugere e aplica a ordem, fixa prioridades, aprova ou rejeita, gere as milestones e planeia o sprint (equipas e atribuição); o Developer vê o backlog e o Roadmap, comenta, liga as dependências e conclui os pedidos que lhe foram atribuídos; o Scrum Master vê o backlog, comenta e consulta o Dashboard (a Product Owner também comenta). Todos os perfis da equipa têm Roadmap e Notificações.
 
-**Testes:** backend 183 a passar sem base de dados e 205 com o PostgreSQL ligado (os 22 de integração só correm com `TEST_DATABASE_URL`); frontend 124 a passar. A interface foi percorrida no browser com os quatro perfis e dados de exemplo.
+**Testes:** backend 197 a passar sem base de dados e 220 com o PostgreSQL ligado (os 23 de integração só correm com `TEST_DATABASE_URL`); frontend 141 a passar. A interface foi percorrida no browser com os quatro perfis e dados de exemplo.
 
 ## Estrutura
 
@@ -88,7 +88,8 @@ $env:TEST_DATABASE_URL="postgres://roadflow_user:roadflow_password@localhost:543
 - **IA simulada:** `HeuristicEstimator` dá impacto e esforço fixos por categoria; a fórmula de prioridade é real. Trocar por uma chamada à LLM API.
 - **Títulos duplicados:** comparação por igualdade (sem maiúsculas, acentos e espaços extra).
 - **Milestones:** escolhe-se a funcionalidade e depois a milestone, em vez de arrastar e largar.
-- **Comentários:** o autor aparece pelo nome da conta; as menções com `@` ainda não são tratadas.
+- **Comentários:** o autor aparece pelo nome da conta. Escrever `@` sugere os nomes da equipa; quem é mencionado recebe uma notificação e o `@Nome` passa a ser uma ligação ao perfil (nome, perfil e equipas). Só se mencionam developers, Product Owners e Scrum Masters.
+- **PDF das métricas:** é feito no próprio browser, só com texto (sem gráficos), para não acrescentar bibliotecas.
 - **Tokens de desenvolvimento** (`GET /api/dev/token`, `ENABLE_DEV_TOKENS`): só para testes, vêm desligados e o servidor recusa arrancar com eles em produção.
 
 ## Origem

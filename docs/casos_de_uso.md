@@ -21,8 +21,8 @@ Convenções do diagrama:
 | UC3 Atribuir Funcionalidade a uma Equipa | US3 | C3 | M3 | Product Owner | implementado |
 | UC4 Visualizar Dependências no Roadmap | US4 | C4 | M4 | Software Developer | implementado |
 | UC5 Votar em Funcionalidade | US5 | C5 | M5 | Customer | implementado |
-| UC6 Consultar Métricas de Desempenho | US6 | C6 | M6 | Scrum Master | implementado (sem filtros) |
-| UC7 Comentar Funcionalidade | US7 | C7 | M7 | Software Developer | implementado (CA1; sem menções) |
+| UC6 Consultar Métricas de Desempenho | US6 | C6 | M6 | Scrum Master | implementado |
+| UC7 Comentar Funcionalidade | US7 | C7 | M7 | Software Developer | implementado |
 | UC8 Criar e Gerir Milestones | US8 | C8 | M8 | Product Owner | implementado (escolhe e move, sem arrastar) |
 
 O UC1 corresponde à US2 e o UC2 à US1, porque os casos de uso seguem a ordem do fluxo (primeiro o cliente submete, depois a PO prioriza). Do UC3 ao UC8 a numeração coincide com a das histórias.
@@ -93,7 +93,7 @@ O UC1 corresponde à US2 e o UC2 à US1, porque os casos de uso seguem a ordem d
 | **Dados** | Histórico das transições de estado, equipas, sprints |
 | **Estímulo** | O Scrum Master abre o separador de dashboards. |
 | **Resposta** | Gráficos de Lead Time e Cycle Time (US6 CA1). |
-| **Comentários** | O Lead Time conta da submissão ("Em análise") até "Concluída"; o Cycle Time, de "Em desenvolvimento" até "Concluída". **Filtrar por Equipa ou Sprint** (`extend`): CA3. **Exportar Relatório** (`extend`): PDF ou CSV, CA2. Por implementar; o registo de transições de estado já guarda a submissão de cada pedido. |
+| **Comentários** | O Lead Time conta da submissão ("Em análise") até "Concluída"; o Cycle Time, de "Em desenvolvimento" até "Concluída". **Filtrar por Equipa ou Sprint** (`extend`): CA3. **Exportar Relatório** (`extend`): PDF ou CSV, CA2. Implementado: os filtros atualizam os números e o que se exporta, em CSV ou PDF. |
 
 ## UC7 — Comentar Funcionalidade
 
@@ -104,7 +104,7 @@ O UC1 corresponde à US2 e o UC2 à US1, porque os casos de uso seguem a ordem d
 | **Dados** | Texto do comentário, data e hora, utilizadores mencionados |
 | **Estímulo** | O developer submete o comentário. |
 | **Resposta** | O comentário fica guardado com data e hora e visível para os restantes intervenientes da funcionalidade (US7 CA1). |
-| **Comentários** | **Mencionar Utilizador** (`extend`): com `@` e o nome de um utilizador, o sistema cria uma ligação ao perfil. **Notificar Utilizador Mencionado** (`extend` do anterior): envia-lhe uma notificação depois de o comentário ser submetido (CA2). A Product Owner também comenta, como no cenário C7, por isso o autor de um comentário é qualquer utilizador. Implementado o CA1 (o developer, a PO e o Scrum Master comentam; o Customer não); as menções com `@` e as notificações (CA2) estão por fazer. |
+| **Comentários** | **Mencionar Utilizador** (`extend`): com `@` e o nome de um utilizador, o sistema cria uma ligação ao perfil. **Notificar Utilizador Mencionado** (`extend` do anterior): envia-lhe uma notificação depois de o comentário ser submetido (CA2). A Product Owner também comenta, como no cenário C7, por isso o autor de um comentário é qualquer utilizador. Implementado o CA1 (o developer, a PO e o Scrum Master comentam; o Customer não) e o CA2: ao escrever `@` aparecem as sugestões da equipa, o `@Nome` mencionado passa a ligação ao perfil e a pessoa recebe uma notificação (só se mencionam developers, Product Owners e Scrum Masters; quem se menciona a si próprio não é notificado). |
 
 ## UC8 — Criar e Gerir Milestones
 

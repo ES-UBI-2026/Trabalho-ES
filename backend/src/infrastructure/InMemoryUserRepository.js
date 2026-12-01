@@ -16,6 +16,10 @@ export class InMemoryUserRepository {
     return found ? { ...found } : null;
   }
 
+  async listByRole(role) {
+    return [...this.#users.values()].filter((u) => u.role === role).map((u) => ({ ...u })).sort((a, b) => a.name.localeCompare(b.name));
+  }
+
   async findById(id) {
     const found = this.#users.get(id);
     return found ? { ...found } : null;

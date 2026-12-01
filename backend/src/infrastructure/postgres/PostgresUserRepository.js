@@ -39,6 +39,11 @@ export class PostgresUserRepository {
     return rows[0] ? toUser(rows[0]) : null;
   }
 
+  async listByRole(role) {
+    const { rows } = await this.pool.query('SELECT * FROM users WHERE role = $1 ORDER BY name', [role]);
+    return rows.map(toUser);
+  }
+
   async findById(id) {
     const { rows } = await this.pool.query('SELECT * FROM users WHERE id = $1', [id]);
     return rows[0] ? toUser(rows[0]) : null;

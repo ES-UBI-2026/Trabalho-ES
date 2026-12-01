@@ -223,3 +223,39 @@ test('clicar no título abre o detalhe do pedido', async () => {
   await user.click(await screen.findByRole('button', { name: 'Abrir Modo escuro' }));
   expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ id: 'a', title: 'Modo escuro' }));
 });
+
+test('US1 CA3: a PO fixa a prioridade de um pedido, que sobe na lista e fica marcada como manual', async () => {
+  const setPriority = vi.fn().mockResolvedValue({ status: 200, body: {} });
+  const api = apiWith([feature({ id: 'a', title: 'Alta', priorityScore: 80 }), feature({ id: 'b', title: 'Baixa', priorityScore: 10 })], { setPriority });
+  const user = userEvent.setup();
+  render(<ProductBacklog api={api} />);
+  await screen.findByRole('button', { name: 'Abrir Alta' });
+  expect(order()).toEqual(['Alta', 'Baixa']);
+
+  await user.type(screen.getByLabelText('Prioridade de Baixa'), '95');
+  await user.click(screen.getByRole('button', { name: 'Guardar a prioridade de Baixa' }));
+
+  expect(setPriority).toHaveBeenCalledWith('b', 95);
+  expect(await screen.findByText(/Prioridade de “Baixa” fixada em 95/)).toBeTruthy();
+  expect(order()).toEqual(['Baixa', 'Alta']);
+  expect(within(rowOf('Baixa')).getByText('manual')).toBeTruthy();
+});
+
+test('uma prioridade recusada pelo servidor mostra o erro e não muda a lista', async () => {
+  const setPriority = vi.fn().mockResolvedValue({ status: 400, body: { error: 'VALIDATION' } });
+  const user = userEvent.setup();
+  render(<ProductBacklog api={apiWith([feature({ id: 'a', title: 'Alta', priorityScore: 80 })], { setPriority })} />);
+
+  await user.type(await screen.findByLabelText('Prioridade de Alta'), '500');
+  await user.click(screen.getByRole('button', { name: 'Guardar a prioridade de Alta' }));
+
+  expect(await screen.findByText('A prioridade tem de ser um número inteiro de 1 a 100.')).toBeTruthy();
+  expect(within(rowOf('Alta')).queryByText('manual')).toBeNull();
+});
+
+test('só os pedidos pendentes têm o campo da prioridade', async () => {
+  render(<ProductBacklog api={apiWith([feature({ id: 'a', title: 'Aprovado', status: 'APROVADO' }), feature({ id: 'b', title: 'Rejeitado', status: 'REJEITADO' })])} />);
+  await screen.findByRole('button', { name: 'Abrir Aprovado' });
+  expect(screen.getByLabelText('Prioridade de Aprovado')).toBeTruthy();
+  expect(screen.queryByLabelText('Prioridade de Rejeitado')).toBeNull();
+});

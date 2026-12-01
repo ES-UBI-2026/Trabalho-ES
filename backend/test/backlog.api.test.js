@@ -44,7 +44,7 @@ test('US1 CA1: reordena o backlog por prioridade e guarda as pontuações', asyn
   assert.ok(features.every((f) => f.priorityScore > 0 && f.effort > 0 && f.impact > 0));
 
   // As pontuações ficam guardadas: a lista seguinte já as traz.
-  const stored = await (await app.call('GET', '/api/features', { tk: customer() })).json();
+  const stored = await (await app.call('GET', '/api/features', { tk: po() })).json(); // a pontuação só é visível para a equipa
   assert.ok(stored.every((f) => f.priorityScore > 0));
 });
 
@@ -55,6 +55,6 @@ test('Sugerir ordem: apply false devolve a sugestão e não grava as pontuaçõe
   assert.equal(body.applied, false);
   assert.ok(body.features.some((f) => f.title === 'Integração Slack' && f.priorityScore > 0));
 
-  const list = await (await app.call('GET', '/api/features', { tk: customer() })).json();
+  const list = await (await app.call('GET', '/api/features', { tk: po() })).json();
   assert.equal(list.find((f) => f.title === 'Integração Slack').priorityScore, 0);
 });

@@ -44,3 +44,20 @@ export class InvalidCredentialsError extends Error {
     this.name = 'InvalidCredentialsError';
   }
 }
+
+// O developer não é o atribuído a este pedido.
+export class ForbiddenError extends Error {
+  constructor(message = 'Sem permissão para esta operação') {
+    super(message);
+    this.name = 'ForbiddenError';
+  }
+}
+
+// US3 CA2: a equipa já não tem pontos livres no sprint.
+export class CapacityExceededError extends Error {
+  constructor({ teamName, used, capacity, needed }) {
+    super(`A equipa ${teamName} não tem capacidade neste sprint: ${used} de ${capacity} pontos ocupados e o pedido precisa de ${needed}`);
+    this.name = 'CapacityExceededError';
+    Object.assign(this, { used, capacity, needed });
+  }
+}

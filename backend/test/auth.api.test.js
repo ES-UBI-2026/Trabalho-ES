@@ -2,30 +2,45 @@ import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startApp, token, sessionToken } from './helpers.js';
 import { Role } from '../src/domain/enums.js';
+import { RegisterUser } from '../src/usecases/RegisterUser.js';
+import { InMemoryUserRepository } from '../src/infrastructure/InMemoryUserRepository.js';
 
 let app;
 const account = { name: 'Sofia Almeida', email: 'sofia@roadflow.pt', password: 'umaPalavraPasse', role: Role.PRODUCT_OWNER };
 const register = (body) => app.call('POST', '/api/auth/register', { body });
 const login = (body) => app.call('POST', '/api/auth/login', { body });
 
+// Registar cria sempre um Cliente; as contas dos outros perfis são criadas pela equipa (aqui, direto no repositório).
 before(async () => {
-  app = await startApp();
+  const users = new InMemoryUserRepository();
+  await new RegisterUser(users).execute(account);
+  await new RegisterUser(users).execute({ name: 'Tiago Silva', email: 'tiago@roadflow.pt', password: 'umaPalavraPasse', role: Role.SOFTWARE_DEVELOPER });
+  app = await startApp({ userRepository: users });
 });
 after(() => app.close());
 
 test('Criar conta devolve 201 com o cookie de sessão e o utilizador, sem token nem palavra-passe no corpo', async () => {
-  const res = await register(account);
+  const res = await register({ name: 'Rui Costa', email: 'rui@roadflow.pt', password: 'umaPalavraPasse' });
   assert.equal(res.status, 201);
   const body = await res.json();
   assert.ok(sessionToken(res));
   assert.deepEqual(Object.keys(body), ['user']);
   const { user } = body;
-  assert.equal(user.email, 'sofia@roadflow.pt');
-  assert.equal(user.role, Role.PRODUCT_OWNER);
+  assert.equal(user.email, 'rui@roadflow.pt');
+  assert.equal(user.role, Role.CUSTOMER);
   assert.equal(JSON.stringify(user).includes('assword'), false);
 });
 
-test('o token da conta nova dá acesso ao perfil escolhido (e só a esse)', async () => {
+test('Criar conta ignora o perfil pedido: quem pede Product Owner fica Cliente e não tem esses poderes', async () => {
+  const res = await register({ name: 'Ana Reis', email: 'ana@roadflow.pt', password: 'umaPalavraPasse', role: Role.PRODUCT_OWNER });
+  assert.equal(res.status, 201);
+  assert.equal((await res.json()).user.role, Role.CUSTOMER);
+  const jwt = sessionToken(res);
+  assert.equal((await app.call('POST', '/api/backlog/ai-prioritize', { tk: jwt })).status, 403);
+  assert.equal((await app.call('POST', '/api/features', { tk: jwt, body: { title: 'X', description: 'Y' } })).status, 201);
+});
+
+test('o token de uma conta dá acesso ao perfil dessa conta (e só a esse)', async () => {
   const jwt = sessionToken(await login({ email: account.email, password: account.password }));
   assert.equal((await app.call('GET', '/api/features', { tk: jwt })).status, 200);
   assert.equal((await app.call('POST', '/api/backlog/ai-prioritize', { tk: jwt })).status, 200); // Product Owner
@@ -43,7 +58,7 @@ test('Criar conta com dados inválidos devolve 400 e diz que campos', async () =
   const res = await register({ name: '', email: 'x', password: '123', role: 'ADMIN' });
   assert.equal(res.status, 400);
   const { fields } = await res.json();
-  assert.deepEqual(Object.keys(fields).sort(), ['email', 'name', 'password', 'role']);
+  assert.deepEqual(Object.keys(fields).sort(), ['email', 'name', 'password']); // o perfil já não se escolhe
 });
 
 test('Entrar com a palavra-passe errada, ou com um email sem conta, dá a mesma resposta 401', async () => {
@@ -60,11 +75,11 @@ test('Entrar sem corpo, ou com a palavra-passe em falta, devolve 401', async () 
 });
 
 test('o nome da conta fica no comentário', async () => {
-  const customer = sessionToken(await register({ name: 'Helena Ribeiro', email: 'helena@roadflow.pt', password: 'umaPalavraPasse', role: Role.CUSTOMER }));
+  const customer = sessionToken(await register({ name: 'Helena Ribeiro', email: 'helena@roadflow.pt', password: 'umaPalavraPasse' }));
   const created = await app.call('POST', '/api/features', { tk: customer, body: { title: 'Modo escuro', description: 'Tema' } });
   const { id } = await created.json();
 
-  const dev = sessionToken(await register({ name: 'Tiago Silva', email: 'tiago@roadflow.pt', password: 'umaPalavraPasse', role: Role.SOFTWARE_DEVELOPER }));
+  const dev = sessionToken(await login({ email: 'tiago@roadflow.pt', password: 'umaPalavraPasse' }));
   const comment = await app.call('POST', `/api/features/${id}/comments`, { tk: dev, body: { text: 'Qual é o limite?' } });
   assert.equal((await comment.json()).authorName, 'Tiago Silva');
 });

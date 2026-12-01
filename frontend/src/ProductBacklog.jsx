@@ -7,6 +7,28 @@ const PENDING = ['EM_ANALISE', 'APROVADO'];
 const byPriority = (a, b) => b.priorityScore - a.priorityScore || new Date(b.createdAt) - new Date(a.createdAt);
 const NO_FILTERS = { status: '', category: '', tag: '' };
 
+// US1 CA3: a PO fixa a prioridade (1 a 100) de um pedido pendente; a IA deixa de a recalcular.
+function PriorityEditor({ feature, onSave }) {
+  const [value, setValue] = useState(feature.manualPriority ? String(feature.priorityScore) : '');
+  return (
+    <div className="actions">
+      <input
+        type="number"
+        min={1}
+        max={100}
+        className="priority-input"
+        aria-label={`Prioridade de ${feature.title}`}
+        placeholder="1-100"
+        value={value}
+        onChange={(e) => setValue(e.target.value)}
+      />
+      <button type="button" className="small" aria-label={`Guardar a prioridade de ${feature.title}`} disabled={value === ''} onClick={() => onSave(feature, Number(value))}>
+        Fixar
+      </button>
+    </div>
+  );
+}
+
 // UC2 / US1 (M1): backlog da Product Owner. "Sugerir ordem" mostra a sugestão da IA com as subidas e descidas;
 // só se aplica (ou descarta) depois de a PO a ver.
 export default function ProductBacklog({ api, query = '', onQuery, onOpen }) {
@@ -34,6 +56,23 @@ export default function ProductBacklog({ api, query = '', onQuery, onOpen }) {
         setRejecting(null);
       } else {
         setNotice(status === 409 ? { kind: 'error', text: 'Este pedido já foi decidido. Recarregue a página.' } : failure);
+      }
+    } catch {
+      setNotice(failure);
+    }
+  }
+
+  async function setPriority(feature, priorityScore) {
+    setNotice(null);
+    const failure = { kind: 'error', text: 'Não foi possível guardar a prioridade. Tente novamente.' };
+    try {
+      const { status } = await api.setPriority(feature.id, priorityScore);
+      if (status === 200) {
+        setItems((list) => list.map((f) => (f.id === feature.id ? { ...f, priorityScore, manualPriority: true } : f)));
+        setSuggestion(null);
+        setNotice({ kind: 'ok', text: `Prioridade de “${feature.title}” fixada em ${priorityScore}. A IA já não a recalcula.` });
+      } else {
+        setNotice(status === 400 ? { kind: 'error', text: 'A prioridade tem de ser um número inteiro de 1 a 100.' } : status === 409 ? { kind: 'error', text: 'Só se prioriza pedidos em análise ou aprovados.' } : failure);
       }
     } catch {
       setNotice(failure);
@@ -192,6 +231,12 @@ export default function ProductBacklog({ api, query = '', onQuery, onOpen }) {
                   <tr key={f.id}>
                     <td>
                       {rank}
+                      {f.manualPriority && (
+                        <span className="muted" title="Prioridade fixada pela Product Owner">
+                          {' '}
+                          manual
+                        </span>
+                      )}
                       {move !== 0 && (
                         <span className={`delta ${move > 0 ? 'up' : 'down'}`} aria-label={move > 0 ? `sobe ${move}` : `desce ${-move}`}>
                           {move > 0 ? `↑${move}` : `↓${-move}`}
@@ -211,6 +256,7 @@ export default function ProductBacklog({ api, query = '', onQuery, onOpen }) {
                       <span className={`status status-${f.status}`}>{STATUS_LABEL[f.status] ?? f.status}</span>
                     </td>
                     <td>
+                      {PENDING.includes(f.status) && !(rejecting?.id === f.id) && <PriorityEditor key={`${f.id}-${f.priorityScore}`} feature={f} onSave={setPriority} />}
                       {f.status === 'EM_ANALISE' && rejecting?.id === f.id ? (
                         <div className="reason">
                           <input

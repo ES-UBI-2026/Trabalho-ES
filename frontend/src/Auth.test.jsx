@@ -76,7 +76,7 @@ test('"Mostrar" revela a palavra-passe e "Esconder" volta a escondê-la', async 
   expect(field.type).toBe('password');
 });
 
-test('Criar conta: envia nome, email, palavra-passe e o perfil escolhido', async () => {
+test('Criar conta: envia só nome, email e palavra-passe (o perfil já não se escolhe)', async () => {
   const fetchMock = vi.fn().mockResolvedValue(respond(201, session));
   vi.stubGlobal('fetch', fetchMock);
   const onSession = vi.fn();
@@ -84,14 +84,13 @@ test('Criar conta: envia nome, email, palavra-passe e o perfil escolhido', async
   render(<AuthScreens onSession={onSession} />);
 
   await user.click(screen.getByRole('button', { name: 'Criar conta' }));
-  expect(screen.getByLabelText('Cliente').checked).toBe(true); // perfil por omissão
+  expect(screen.queryByText('Perfil')).toBeNull(); // a conta nova é sempre de Cliente
   await user.type(screen.getByLabelText('Nome'), 'Sofia Almeida');
   await user.type(screen.getByLabelText('Email'), 'sofia@roadflow.pt');
   await user.type(screen.getByLabelText('Palavra-passe'), 'umaPalavraPasse');
-  await user.click(screen.getByLabelText('Product Owner'));
   await user.click(screen.getByRole('button', { name: 'Criar conta' }));
 
-  expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ name: 'Sofia Almeida', email: 'sofia@roadflow.pt', password: 'umaPalavraPasse', role: 'PRODUCT_OWNER', remember: true });
+  expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ name: 'Sofia Almeida', email: 'sofia@roadflow.pt', password: 'umaPalavraPasse', remember: true });
   expect(onSession).toHaveBeenCalledWith(session, true);
 });
 

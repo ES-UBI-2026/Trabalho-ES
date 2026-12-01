@@ -83,3 +83,36 @@ test('GET /api/features exige token e devolve os pedidos com votos', async () =>
   assert.equal(list[0].votes, 0);
   assert.equal(list[0].votedByMe, false);
 });
+
+test('o Cliente não vê pedidos rejeitados de outros, nem o motivo, nem dados internos; os seus (com o motivo) sim', async () => {
+  const app = await startApp();
+  try {
+    const helena = token(Role.CUSTOMER, 'helena');
+    const rui = token(Role.CUSTOMER, 'rui');
+    const po = token(Role.PRODUCT_OWNER, 'sofia');
+    const submit = async (tk, title) => (await (await app.call('POST', '/api/features', { tk, body: { title, description: 'Descrição' } })).json()).id;
+    const reject = (id) => app.call('PATCH', `/api/features/${id}/status`, { tk: po, body: { status: 'REJEITADO', reason: 'Fora do âmbito' } });
+
+    const helenaRejected = await submit(helena, 'Rejeitado da Helena');
+    const ruiOpen = await submit(rui, 'Aberto do Rui');
+    await reject(helenaRejected);
+
+    const asRui = await (await app.call('GET', '/api/features', { tk: rui })).json();
+    assert.deepEqual(asRui.map((f) => f.title), ['Aberto do Rui']); // o rejeitado da Helena não aparece
+    for (const internal of ['submitterId', 'priorityScore', 'impact', 'effort', 'manualPriority']) assert.equal(internal in asRui[0], false, internal);
+
+    const asHelena = await (await app.call('GET', '/api/features', { tk: helena })).json();
+    const own = asHelena.find((f) => f.id === helenaRejected);
+    assert.equal(own.decisionNote, 'Fora do âmbito'); // a Helena vê o motivo do seu pedido (M11)
+    assert.equal(own.mine, true);
+    const others = asHelena.find((f) => f.id === ruiOpen);
+    assert.ok(others);
+    assert.equal('decisionNote' in others, false); // o motivo só aparece nos pedidos do próprio
+
+    const asPo = await (await app.call('GET', '/api/features', { tk: po })).json();
+    assert.equal(asPo.length, 2); // a equipa vê tudo
+    assert.ok('submitterId' in asPo[0] && 'priorityScore' in asPo[0]);
+  } finally {
+    app.close();
+  }
+});

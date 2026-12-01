@@ -1,0 +1,43 @@
+import { FeatureStatus } from '../domain/enums.js';
+import { CapacityExceededError, InvalidStateError, NotFoundError, ValidationError } from '../domain/errors.js';
+
+// UC3 / US3: a PO atribui um pedido aprovado a uma equipa num sprint.
+// CA1: o pedido passa a "Em desenvolvimento". CA2: a equipa não pode passar a capacidade do sprint.
+// CA3: se houver developer atribuído, recebe uma notificação (e o email).
+export class AssignFeatureToTeam {
+  constructor({ featureRepository, teamRepository, sprintRepository, estimator, notifier }) {
+    this.features = featureRepository;
+    this.teams = teamRepository;
+    this.sprints = sprintRepository;
+    this.estimator = estimator;
+    this.notifier = notifier;
+  }
+
+  async execute({ featureId, teamId, sprintId, assigneeId: requested = null }) {
+    if (requested !== null && typeof requested !== 'string') throw new ValidationError({ assigneeId: 'inválido' });
+    const assigneeId = requested || null; // texto vazio é o mesmo que sem developer
+    const feature = await this.features.findById(featureId);
+    if (!feature) throw new NotFoundError('Funcionalidade não encontrada');
+    if (feature.status !== FeatureStatus.APROVADO) throw new InvalidStateError('Só se atribuem pedidos aprovados');
+    const team = await this.teams.findById(teamId);
+    if (!team) throw new NotFoundError('Equipa não encontrada');
+    const sprint = await this.sprints.findById(sprintId);
+    if (!sprint) throw new NotFoundError('Sprint não encontrado');
+    if (assigneeId && !team.memberIds.includes(assigneeId)) throw new ValidationError({ assigneeId: 'não pertence à equipa' });
+
+    // O pedido que ainda não foi priorizado não tem esforço: usa-se a estimativa, como na priorização por IA.
+    const estimate = feature.effort != null && feature.impact != null ? feature : await this.estimator.estimate(feature);
+    const effort = feature.effort ?? estimate.effort;
+    const impact = feature.impact ?? estimate.impact;
+    const used = (await this.features.list()).filter((f) => f.teamId === teamId && f.sprintId === sprintId).reduce((sum, f) => sum + (f.effort ?? 0), 0);
+    if (used + effort > team.capacityPoints) throw new CapacityExceededError({ teamName: team.name, used, capacity: team.capacityPoints, needed: effort });
+
+    const assigned = await this.features.assignFeature(featureId, { teamId, sprintId, assigneeId, effort, impact }, FeatureStatus.APROVADO);
+    if (!assigned) throw new InvalidStateError('Este pedido já foi atribuído');
+
+    if (assigneeId) {
+      await this.notifier.notify({ userId: assigneeId, featureId, message: `Foi-lhe atribuído o pedido “${feature.title}” (${team.name}, ${sprint.name}).` });
+    }
+    return this.features.findById(featureId);
+  }
+}

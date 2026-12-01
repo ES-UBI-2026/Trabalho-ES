@@ -7,6 +7,7 @@ const toFeature = (r) => ({
   status: r.status,
   decisionNote: r.decision_note ?? null,
   priorityScore: r.priority_score,
+  manualPriority: r.manual_priority ?? false,
   effort: r.effort,
   impact: r.impact,
   submitterId: r.submitter_id,
@@ -14,6 +15,9 @@ const toFeature = (r) => ({
   startedAt: r.started_at,
   completedAt: r.completed_at,
   milestoneId: r.milestone_id,
+  teamId: r.team_id ?? null,
+  sprintId: r.sprint_id ?? null,
+  assigneeId: r.assignee_id ?? null,
 });
 
 // Mesma interface do InMemoryFeatureRepository.
@@ -75,17 +79,74 @@ export class PostgresFeatureRepository {
     });
   }
 
-  // Muda o estado e regista a transição (base do Lead Time e do Cycle Time).
-  async updateStatus(id, status, decisionNote = null) {
-    await this.#inTransaction(async (client) => {
+  // US3: atribui o pedido a uma equipa e sprint e começa-o (EM_DESENVOLVIMENTO). Só se ainda estiver em "from"; devolve se mudou.
+  async assignFeature(id, { teamId, sprintId, assigneeId, effort, impact }, from) {
+    return this.#inTransaction(async (client) => {
       const { rows } = await client.query('SELECT status FROM features WHERE id = $1 FOR UPDATE', [id]);
+      if (!rows[0] || rows[0].status !== from) return false;
+      await client.query(
+        `UPDATE features SET team_id = $2, sprint_id = $3, assignee_id = $4, status = 'EM_DESENVOLVIMENTO',
+           started_at = COALESCE(started_at, now()), effort = COALESCE($5, effort), impact = COALESCE($6, impact)
+         WHERE id = $1`,
+        [id, teamId, sprintId, assigneeId, effort ?? null, impact ?? null],
+      );
+      await client.query("INSERT INTO state_transition_logs (feature_id, from_state, to_state) VALUES ($1, $2, 'EM_DESENVOLVIMENTO')", [id, rows[0].status]);
+      return true;
+    });
+  }
+
+  // US4: dependências entre pedidos ("featureId depende de dependsOnId").
+  async listDependencies() {
+    const { rows } = await this.pool.query('SELECT feature_id, depends_on_id FROM feature_dependencies');
+    return rows.map((r) => ({ featureId: r.feature_id, dependsOnId: r.depends_on_id }));
+  }
+
+  async addDependency(featureId, dependsOnId) {
+    await this.pool.query('INSERT INTO feature_dependencies (feature_id, depends_on_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [featureId, dependsOnId]);
+  }
+
+  async removeDependency(featureId, dependsOnId) {
+    await this.pool.query('DELETE FROM feature_dependencies WHERE feature_id = $1 AND depends_on_id = $2', [featureId, dependsOnId]);
+  }
+
+  async setManualPriority(id, priorityScore, userId) {
+    await this.#inTransaction(async (client) => {
+      const { rows } = await client.query('SELECT priority_score FROM features WHERE id = $1 FOR UPDATE', [id]);
       if (!rows[0]) return;
-      await client.query('UPDATE features SET status = $2, decision_note = $3 WHERE id = $1', [id, status, decisionNote]);
+      await client.query('UPDATE features SET priority_score = $2, manual_priority = true WHERE id = $1', [id, priorityScore]);
+      await client.query('INSERT INTO priority_adjustments (feature_id, user_id, previous_score, new_score) VALUES ($1, $2, $3, $4)', [
+        id,
+        userId,
+        rows[0].priority_score,
+        priorityScore,
+      ]);
+    });
+  }
+
+  async listPriorityAdjustments(featureId) {
+    const { rows } = await this.pool.query('SELECT * FROM priority_adjustments WHERE feature_id = $1 ORDER BY id', [featureId]);
+    return rows.map((r) => ({ featureId: r.feature_id, userId: r.user_id, previousScore: r.previous_score, newScore: r.new_score, createdAt: r.created_at }));
+  }
+
+  // Muda o estado e regista a transição (base do Lead Time e do Cycle Time).
+  // "from": só muda se o pedido ainda estiver nesse estado (dois pedidos em simultâneo não passam os dois). Devolve se mudou.
+  async updateStatus(id, status, decisionNote = null, from = undefined) {
+    return this.#inTransaction(async (client) => {
+      const { rows } = await client.query('SELECT status FROM features WHERE id = $1 FOR UPDATE', [id]);
+      if (!rows[0] || (from !== undefined && rows[0].status !== from)) return false;
+      await client.query(
+        `UPDATE features SET status = $2, decision_note = $3,
+           started_at = CASE WHEN $4 THEN COALESCE(started_at, now()) ELSE started_at END,
+           completed_at = CASE WHEN $5 THEN now() ELSE completed_at END
+         WHERE id = $1`,
+        [id, status, decisionNote, status === 'EM_DESENVOLVIMENTO', status === 'CONCLUIDA'],
+      );
       await client.query('INSERT INTO state_transition_logs (feature_id, from_state, to_state) VALUES ($1, $2, $3)', [
         id,
         rows[0].status,
         status,
       ]);
+      return true;
     });
   }
 

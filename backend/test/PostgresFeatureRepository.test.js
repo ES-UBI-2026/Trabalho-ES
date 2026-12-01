@@ -72,3 +72,46 @@ test('updateScores guarda impacto, esforço e pontuação', { skip }, async () =
   assert.equal(stored.impact, 80);
   assert.equal(stored.priorityScore, 50);
 });
+
+test('começar e concluir guardam as datas de início e de fim (base do Lead Time e do Cycle Time)', { skip }, async () => {
+  const f = newFeature('Datas no Postgres');
+  await repo.add(f);
+  assert.equal((await repo.findById(f.id)).startedAt, null);
+
+  await repo.updateStatus(f.id, 'EM_DESENVOLVIMENTO', null);
+  const started = await repo.findById(f.id);
+  assert.ok(started.startedAt);
+  assert.equal(started.completedAt, null);
+
+  await repo.updateStatus(f.id, 'CONCLUIDA', null);
+  const done = await repo.findById(f.id);
+  assert.deepEqual(done.startedAt, started.startedAt); // o início não muda ao concluir
+  assert.ok(done.completedAt >= done.startedAt);
+});
+
+test('o ajuste manual guarda a prioridade, marca-a como manual e regista o ajuste', { skip }, async () => {
+  const f = newFeature('Prioridade manual no Postgres');
+  await repo.add(f);
+  assert.equal((await repo.findById(f.id)).manualPriority, false);
+
+  await repo.setManualPriority(f.id, 88, 'sofia');
+  const stored = await repo.findById(f.id);
+  assert.equal(stored.priorityScore, 88);
+  assert.equal(stored.manualPriority, true);
+
+  await repo.setManualPriority(f.id, 30, 'sofia');
+  const log = await repo.listPriorityAdjustments(f.id);
+  assert.deepEqual(log.map(({ userId, previousScore, newScore }) => ({ userId, previousScore, newScore })), [
+    { userId: 'sofia', previousScore: 0, newScore: 88 },
+    { userId: 'sofia', previousScore: 88, newScore: 30 },
+  ]);
+});
+
+test('updateStatus com "from" só muda se o estado ainda for esse (dois pedidos em simultâneo)', { skip }, async () => {
+  const f = newFeature('Estado esperado no Postgres');
+  await repo.add(f);
+  assert.equal(await repo.updateStatus(f.id, 'APROVADO', null, 'REJEITADO'), false);
+  assert.equal((await repo.findById(f.id)).status, 'EM_ANALISE');
+  assert.equal(await repo.updateStatus(f.id, 'APROVADO', null, 'EM_ANALISE'), true);
+  assert.equal((await repo.findById(f.id)).status, 'APROVADO');
+});

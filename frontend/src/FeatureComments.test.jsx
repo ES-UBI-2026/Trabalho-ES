@@ -34,7 +34,7 @@ test('sem milestone, estimativa ou tags o painel mostra "—" e não mostra as t
   render(<FeatureComments api={apiWith([])} feature={bare} onBack={() => {}} />);
 
   const panel = within(screen.getByLabelText('Detalhes'));
-  expect((await panel.findAllByText('—')).length).toBe(2); // estimativa e milestone
+  expect((await panel.findAllByText('—')).length).toBe(3); // estimativa, milestone e dependências
   expect(panel.queryByText('Tags')).toBeNull();
 });
 
@@ -96,6 +96,46 @@ test('erro ao carregar os comentários permite tentar de novo', async () => {
   expect(await screen.findByText('Qual é o limite para ícones SVG?')).toBeTruthy();
 });
 
+test('o developer conclui o pedido em desenvolvimento e o detalhe passa a mostrar o novo estado', async () => {
+  const advanceFeature = vi.fn().mockResolvedValue({ status: 200, body: { status: 'CONCLUIDA', completedAt: '2026-11-17T10:00:00Z' } });
+  const onChange = vi.fn();
+  const user = userEvent.setup();
+  render(<FeatureComments api={apiWith([], { advanceFeature })} feature={{ ...feature, status: 'EM_DESENVOLVIMENTO' }} onBack={() => {}} canAdvance onChange={onChange} />);
+
+  await user.click(await screen.findByRole('button', { name: 'Marcar como concluída' }));
+
+  expect(advanceFeature).toHaveBeenCalledWith('f1', 'CONCLUIDA');
+  expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ id: 'f1', votes: 128, status: 'CONCLUIDA' }));
+});
+
+test('um pedido aprovado não tem botão para começar: começar é a Product Owner atribuí-lo a uma equipa', async () => {
+  render(<FeatureComments api={apiWith([])} feature={feature} onBack={() => {}} canAdvance />);
+  await screen.findByText('Ainda não há comentários.');
+  expect(screen.queryByRole('button', { name: /Iniciar desenvolvimento/ })).toBeNull();
+});
+
+test('um pedido em desenvolvimento pode ser marcado como concluído, e uma falha mostra uma mensagem', async () => {
+  const advanceFeature = vi.fn().mockResolvedValue({ status: 409, body: { error: 'INVALID_STATE' } });
+  const user = userEvent.setup();
+  render(<FeatureComments api={apiWith([], { advanceFeature })} feature={{ ...feature, status: 'EM_DESENVOLVIMENTO' }} onBack={() => {}} canAdvance />);
+
+  await user.click(await screen.findByRole('button', { name: 'Marcar como concluída' }));
+
+  expect(advanceFeature).toHaveBeenCalledWith('f1', 'CONCLUIDA');
+  expect(await screen.findByText('Não foi possível atualizar o estado. Tente novamente.')).toBeTruthy();
+});
+
+test('sem ser developer, ou com o pedido já concluído ou em análise, não há botão para avançar', async () => {
+  const { rerender } = render(<FeatureComments api={apiWith([])} feature={feature} onBack={() => {}} />);
+  await screen.findByText('Ainda não há comentários.');
+  expect(screen.queryByRole('button', { name: /Iniciar desenvolvimento|Marcar como concluída/ })).toBeNull();
+
+  for (const status of ['EM_ANALISE', 'CONCLUIDA', 'REJEITADO']) {
+    rerender(<FeatureComments api={apiWith([])} feature={{ ...feature, status }} onBack={() => {}} canAdvance />);
+    expect(screen.queryByRole('button', { name: /Iniciar desenvolvimento|Marcar como concluída/ })).toBeNull();
+  }
+});
+
 test('a migalha de pão volta à lista de onde veio', async () => {
   const user = userEvent.setup();
   const onBack = vi.fn();
@@ -103,4 +143,63 @@ test('a migalha de pão volta à lista de onde veio', async () => {
 
   await user.click(await screen.findByRole('button', { name: 'Portal de pedidos' }));
   expect(onBack).toHaveBeenCalled();
+});
+
+const roadmapOf = (features, dependencies) => ({ getRoadmap: vi.fn().mockResolvedValue({ status: 200, body: { sprints: [], features, dependencies } }) });
+const node = (id, title, status = 'APROVADO') => ({ id, title, status });
+
+test('US4: o detalhe mostra de que pedidos depende, com o estado', async () => {
+  const api = apiWith([], roadmapOf([node('f1', 'Modo escuro'), node('b', 'Tema base', 'EM_DESENVOLVIMENTO')], [{ featureId: 'f1', dependsOnId: 'b' }]));
+  render(<FeatureComments api={api} feature={feature} onBack={() => {}} />);
+
+  const panel = within(screen.getByLabelText('Detalhes'));
+  expect(await panel.findByText('Tema base')).toBeTruthy();
+  expect(panel.getByText('Em desenvolvimento')).toBeTruthy();
+  expect(panel.queryByRole('button', { name: /Remover a dependência/ })).toBeNull(); // sem permissão para ligar
+});
+
+test('US4: quem pode ligar adiciona uma dependência, e o painel recarrega', async () => {
+  const roadmap = roadmapOf([node('f1', 'Modo escuro'), node('b', 'Tema base'), node('c', 'Ícones')], []);
+  const addDependency = vi.fn().mockResolvedValue({ status: 201, body: {} });
+  const user = userEvent.setup();
+  render(<FeatureComments api={apiWith([], { ...roadmap, addDependency })} feature={feature} onBack={() => {}} canLink />);
+
+  const select = await screen.findByLabelText('Adicionar dependência');
+  expect([...select.options].map((o) => o.textContent)).toEqual(['Depende de…', 'Tema base', 'Ícones']); // não oferece o próprio pedido
+  await user.selectOptions(select, 'c');
+  await user.click(screen.getByRole('button', { name: 'Adicionar' }));
+
+  expect(addDependency).toHaveBeenCalledWith('f1', 'c');
+  await vi.waitFor(() => expect(roadmap.getRoadmap).toHaveBeenCalledTimes(2));
+});
+
+test('US4: remover uma dependência, e um ciclo mostra o aviso', async () => {
+  const roadmap = roadmapOf([node('f1', 'Modo escuro'), node('b', 'Tema base'), node('c', 'Ícones')], [{ featureId: 'f1', dependsOnId: 'b' }]);
+  const removeDependency = vi.fn().mockResolvedValue({ status: 204, body: null });
+  const addDependency = vi.fn().mockResolvedValue({ status: 409, body: { error: 'INVALID_STATE' } });
+  const user = userEvent.setup();
+  render(<FeatureComments api={apiWith([], { ...roadmap, removeDependency, addDependency })} feature={feature} onBack={() => {}} canLink />);
+
+  await user.selectOptions(await screen.findByLabelText('Adicionar dependência'), 'c');
+  await user.click(screen.getByRole('button', { name: 'Adicionar' }));
+  expect(await screen.findByText('Esta dependência criaria um ciclo.')).toBeTruthy();
+
+  await user.click(screen.getByRole('button', { name: 'Remover a dependência de Tema base' }));
+  expect(removeDependency).toHaveBeenCalledWith('f1', 'b');
+});
+
+test('um pedido que ainda não está no Roadmap (em análise) não oferece dependências', async () => {
+  render(<FeatureComments api={apiWith([], roadmapOf([node('b', 'Tema base')], []))} feature={{ ...feature, status: 'EM_ANALISE' }} onBack={() => {}} canLink />);
+  await screen.findByText('Ainda não há comentários.');
+  expect(screen.queryByLabelText('Adicionar dependência')).toBeNull();
+});
+
+test('um developer que não é o atribuído vê porque não pode concluir o pedido', async () => {
+  const advanceFeature = vi.fn().mockResolvedValue({ status: 403, body: { error: 'FORBIDDEN' } });
+  const user = userEvent.setup();
+  render(<FeatureComments api={apiWith([], { advanceFeature })} feature={{ ...feature, status: 'EM_DESENVOLVIMENTO' }} onBack={() => {}} canAdvance />);
+
+  await user.click(await screen.findByRole('button', { name: 'Marcar como concluída' }));
+
+  expect(await screen.findByText(/Este pedido foi atribuído a outro developer ou equipa/)).toBeTruthy();
 });

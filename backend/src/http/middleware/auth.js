@@ -10,7 +10,8 @@ export function readToken(req) {
 }
 
 // Valida o JWT (cookie de sessão, ou Authorization: Bearer para testes e outros clientes) e põe o utilizador em req.user ({ sub, role }).
-export function authenticate(secret, revokedTokens) {
+// allowUnrevocable: aceita tokens sem identificador (assinados à mão nos testes); o "Sair" não os consegue anular.
+export function authenticate(secret, revokedTokens, { allowUnrevocable = false } = {}) {
   const refuse = (res) => res.status(401).json({ error: 'UNAUTHENTICATED' });
   return async (req, res, next) => {
     const token = readToken(req);
@@ -21,7 +22,7 @@ export function authenticate(secret, revokedTokens) {
       return refuse(res);
     }
     // A assinatura continua válida depois do "Sair": é esta lista que anula o token e as cópias dele.
-    if (req.user.jti && (await revokedTokens.has(req.user.jti))) return refuse(res);
+    if (!req.user.jti ? !allowUnrevocable : await revokedTokens.has(req.user.jti)) return refuse(res);
     next();
   };
 }

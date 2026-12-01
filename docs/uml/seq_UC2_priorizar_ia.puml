@@ -1,0 +1,74 @@
+@startuml seq_UC2_priorizar_ia
+skinparam shadowing false
+skinparam ArrowColor #3A3A3A
+skinparam sequenceMessageAlign center
+autonumber
+title Sugerir e aplicar a ordem do backlog (UC2 · US1 · C1)
+footer Só a Product Owner (403 nos outros perfis). Não há serviço externo de IA: a estimativa é uma heurística interna.
+
+actor "Product Owner" as PO
+participant "React SPA\n(ProductBacklog)" as UI
+participant "API REST\n(JWT · RBAC)" as API
+participant "PrioritizeBacklogAI\n(caso de uso)" as UC
+participant "HeuristicEstimator" as HE
+participant "FeatureRepository\n(PostgreSQL ou memória)" as REPO
+
+== Sugerir (apply = false): nada é gravado ==
+PO -> UI : carregar em "Sugerir ordem"
+activate UI
+UI -> API : POST /api/backlog/ai-prioritize { apply: false }
+activate API
+API -> UC : execute({ apply: false })
+activate UC
+UC -> REPO : list()
+activate REPO
+REPO --> UC : pedidos
+deactivate REPO
+UC -> UC : ficar com os pendentes\n(EM_ANALISE e APROVADO)
+
+alt não há pedidos pendentes
+  UC --> API : "Sem dados suficientes para análise"
+  API --> UI : 200 OK
+  UI --> PO : mostrar "Sem dados suficientes para análise"
+else há pedidos pendentes
+  UC -> REPO : countVotesByFeature()
+  activate REPO
+  REPO --> UC : votos de cada pedido
+  deactivate REPO
+  loop para cada pedido pendente
+    opt ainda sem impacto e esforço
+      UC -> HE : estimate(pedido)
+      activate HE
+      HE --> UC : impacto e esforço da categoria
+      deactivate HE
+    end
+    UC -> UC : calculatePriorityScore\n(impacto, esforço, votos)
+  end
+  UC -> UC : ordenar por priorityScore
+  UC --> API : { applied: false, features }
+  API --> UI : 200 OK
+  UI --> PO : mostrar a ordem sugerida\n("Ainda não foi aplicada")
+end
+deactivate UC
+deactivate API
+
+== Aplicar (apply = true): o mesmo endpoint ==
+opt a PO carrega em "Aplicar"
+  PO -> UI : carregar em "Aplicar"
+  UI -> API : POST /api/backlog/ai-prioritize { apply: true }
+  activate API
+  API -> UC : execute({ apply: true })
+  activate UC
+  UC -> UC : recalcular a ordem\n(como em "Sugerir")
+  UC -> REPO : updateScores(pontuações)
+  activate REPO
+  REPO --> UC : ok
+  deactivate REPO
+  UC --> API : { applied: true, features }
+  deactivate UC
+  API --> UI : 200 OK
+  deactivate API
+  UI --> PO : mostrar o backlog reordenado
+end
+deactivate UI
+@enduml

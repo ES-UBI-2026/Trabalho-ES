@@ -39,7 +39,7 @@ Formato: *Considerando / Se / Então*, como na versão do Sprint 2. O texto mant
 - Se clicar em "Sugerir ordem"
 - Então o sistema exibe uma mensagem informativa de que não há dados suficientes para análise
 
-**CA3 — Ajuste manual de prioridade** *(por fazer)*
+**CA3 — Ajuste manual de prioridade** *(implementado)*
 - Considerando que a Product Owner tem uma sessão ativa
 - E a IA sugeriu uma ordenação para o backlog
 - Se a Product Owner alterar manualmente a ordem de um pedido
@@ -80,40 +80,40 @@ Formato: *Considerando / Se / Então*, como na versão do Sprint 2. O texto mant
 - Se anexar um ficheiro ou imagem válida e submeter o pedido
 - Então o sistema guarda a funcionalidade com o respetivo anexo incluído para consulta futura
 
-## US3 — Atribuição de funcionalidades (C3) *(por fazer)*
+## US3 — Atribuição de funcionalidades (C3) *(implementado)*
 
 **Enquanto** Product Owner **pretendo** atribuir funcionalidades aprovadas a equipas específicas **para** garantir que o Sprint Backlog fica fechado e pronto a iniciar.
 
-**CA1 — Atribuição com sucesso**
+**CA1 — Atribuição com sucesso** *(implementado)*
 - Considerando que a Product Owner tem uma sessão ativa
 - E selecionou uma funcionalidade com o estado "Aprovado"
 - Se atribuir a funcionalidade a uma equipa com disponibilidade no Sprint Backlog
 - Então o estado da funcionalidade passa a "Em Desenvolvimento"
 
-**CA2 — Falta de capacidade na equipa**
+**CA2 — Falta de capacidade na equipa** *(implementado: a capacidade é em pontos de esforço por sprint)*
 - Considerando que a Product Owner tem uma sessão ativa
 - E selecionou uma funcionalidade
 - Se tentar atribuir a funcionalidade a uma equipa que já atingiu o limite de capacidade no Sprint
 - Então o sistema impede a atribuição
 - E exibe uma mensagem de aviso sobre a sobrecarga da equipa
 
-**CA3 — Notificação de atribuição**
+**CA3 — Notificação de atribuição** *(implementado; o email é simulado e escreve na consola)*
 - Considerando que a atribuição de uma funcionalidade foi guardada com sucesso no Sprint Backlog
 - Se a tarefa for associada a um Software Developer
 - Então o sistema aciona o **Serviço de Notificações** e envia automaticamente uma notificação por email ao developer correspondente
 
-## US4 — Visualização de dependências (C4) *(por fazer)*
+## US4 — Visualização de dependências (C4) *(implementado)*
 
 **Enquanto** Software Developer **pretendo** visualizar graficamente as dependências entre funcionalidades no Roadmap **para** saber exatamente o que bloqueia o meu trabalho técnico.
 
-**CA1 — Dependências apresentadas**
+**CA1 — Dependências apresentadas** *(implementado)*
 - Considerando que o Software Developer tem uma sessão ativa
 - E existem funcionalidades com requisitos técnicos dependentes
 - Se aceder à vista de Roadmap
 - Então o sistema exibe setas visuais a ligar as funcionalidades dependentes
 - E destaca as tarefas que impedem o início do trabalho
 
-**CA2 — Filtragem de dependências**
+**CA2 — Filtragem de dependências** *(implementado)*
 - Considerando que o Software Developer está na vista de Roadmap
 - Se aplicar o filtro para um Sprint específico
 - Então o sistema atualiza o diagrama temporal para exibir apenas as dependências das tarefas planeadas para esse Sprint
@@ -143,22 +143,22 @@ Formato: *Considerando / Se / Então*, como na versão do Sprint 2. O texto mant
 - Então o sistema recusa o voto (a API responde 409) e o contador não muda
 - E a funcionalidade já não aparece na lista pública de pedidos
 
-## US6 — Consulta de métricas (C6) *(por fazer)*
+## US6 — Consulta de métricas (C6) *(CA1 e CA2 implementados; CA3 por fazer)*
 
 **Enquanto** **Scrum Master** **pretendo** visualizar dashboards automáticos com o Cycle Time e Lead Time **para** medir a capacidade de entrega e velocidade da equipa.
 
-**CA1 — Apresentação dos dashboards**
+**CA1 — Apresentação dos dashboards** *(implementado)*
 - Considerando que o **Scrum Master** tem uma sessão ativa
 - E existem Sprints concluídos com tarefas finalizadas
 - Se aceder ao separador de Dashboards analíticos
 - Então o sistema gera e apresenta gráficos detalhados para Lead Time e Cycle Time
 
-**CA2 — Exportação de métricas**
+**CA2 — Exportação de métricas** *(implementado em CSV; o PDF fica por fazer)*
 - Considerando que o **Scrum Master** está no separador de Dashboards analíticos
 - Se clicar na opção de exportar relatório
 - Então o sistema descarrega automaticamente um documento em PDF ou CSV com as métricas apresentadas
 
-**CA3 — Filtragem de métricas**
+**CA3 — Filtragem de métricas** *(por fazer: as equipas e os sprints já existem, falta o filtro no Dashboard)*
 - Considerando que o **Scrum Master** visualiza os dashboards analíticos
 - Se aplicar filtros específicos por Equipa ou por Sprint
 - Então os gráficos atualizam instantaneamente para refletir apenas os dados correspondentes aos parâmetros selecionados
@@ -231,9 +231,9 @@ Não tem história própria: faz parte do fluxo "Classificar Estado" do diagrama
 
 **CA1 — Criar conta** *(implementado)*
 - Considerando que a pessoa ainda não tem conta
-- E preencheu o nome, um email, uma palavra-passe com pelo menos 8 caracteres e escolheu o perfil
+- E preencheu o nome, um email e uma palavra-passe com pelo menos 8 caracteres
 - Se clicar em "Criar conta"
-- Então a conta é criada, a palavra-passe fica guardada só com hash e sal, e a sessão fica iniciada
+- Então a conta é criada como Cliente (os outros perfis não se escolhem), a palavra-passe fica guardada só com hash e sal, e a sessão fica iniciada
 - *Um email só pode ter uma conta: se já existir, o sistema recusa (409).*
 
 **CA2 — Entrar** *(implementado)*
@@ -251,7 +251,7 @@ Não tem história própria: faz parte do fluxo "Classificar Estado" do diagrama
 - Se clicar em "Sair", ou se o servidor recusar o token (expira ao fim de 8 horas)
 - Então a sessão é apagada e volta ao ecrã "Entrar"
 
-> Por fazer: recuperar a palavra-passe ("Esqueci-me da palavra-passe" aparece desativado) e limitar as tentativas de entrada. Como no protótipo, o perfil é escolhido por quem cria a conta; num sistema real seria atribuído por um administrador.
+> Por fazer: recuperar a palavra-passe ("Esqueci-me da palavra-passe" aparece desativado) e limitar as tentativas de entrada. O protótipo deixa escolher o perfil, mas isso deixava qualquer pessoa ser Product Owner: a conta nova é sempre de Cliente e os outros perfis são atribuídos pela equipa.
 
 ---
 

@@ -1,0 +1,49 @@
+@startuml seq_UC1_submeter
+skinparam shadowing false
+skinparam ArrowColor #3A3A3A
+skinparam sequenceMessageAlign center
+autonumber
+title Submeter pedido de funcionalidade (UC1 · US2 · C2)
+footer Só o Cliente submete (403 nos outros perfis). Sem DATABASE_URL o repositório é o InMemoryFeatureRepository.
+
+actor "Cliente" as C
+participant "React SPA\n(SubmitFeatureForm)" as UI
+participant "API REST\n(JWT · RBAC)" as API
+participant "SubmitFeature\n(caso de uso)" as UC
+participant "FeatureRepository\n(PostgreSQL ou memória)" as REPO
+
+C -> UI : preencher título, descrição,\ncategoria e tags; submeter
+activate UI
+UI -> API : POST /api/features
+activate API
+API -> UC : execute(pedido, { confirmDuplicate })
+activate UC
+UC -> UC : validar o pedido\n(título, descrição, categoria, tags)
+
+alt dados inválidos
+  UC --> API : ValidationError
+  API --> UI : 400 { fields }
+  UI --> C : mostrar os erros nos campos
+else dados válidos
+  UC -> REPO : list()
+  activate REPO
+  REPO --> UC : pedidos existentes
+  deactivate REPO
+  alt título igual a um existente, sem confirmação
+    UC --> API : DuplicateError
+    API --> UI : 409 { duplicates }
+    UI --> C : avisar do pedido duplicado\n(cancelar ou submeter na mesma)
+  else sem duplicado, ou o cliente confirmou (?confirm=true)
+    UC -> REPO : add(pedido)
+    activate REPO
+    REPO --> UC : pedido guardado (EM_ANALISE)
+    deactivate REPO
+    UC --> API : pedido criado
+    API --> UI : 201 Created
+    UI --> C : mostrar "O seu pedido foi enviado"
+  end
+end
+deactivate UC
+deactivate API
+deactivate UI
+@enduml

@@ -18,10 +18,10 @@ Convenções do diagrama:
 |---|---|---|---|---|---|
 | UC1 Submeter Pedido de Funcionalidade | US2 | C2 | M2, M11 | Customer | implementado |
 | UC2 Priorizar Backlog com IA | US1 | C1 | M1 | Product Owner | implementado (CA1, CA2; a IA é uma estimativa fixa) |
-| UC3 Atribuir Funcionalidade a uma Equipa | US3 | C3 | M3 | Product Owner | por fazer |
-| UC4 Visualizar Dependências no Roadmap | US4 | C4 | M4 | Software Developer | por fazer |
+| UC3 Atribuir Funcionalidade a uma Equipa | US3 | C3 | M3 | Product Owner | implementado |
+| UC4 Visualizar Dependências no Roadmap | US4 | C4 | M4 | Software Developer | implementado |
 | UC5 Votar em Funcionalidade | US5 | C5 | M5 | Customer | implementado |
-| UC6 Consultar Métricas de Desempenho | US6 | C6 | M6 | Scrum Master | por fazer |
+| UC6 Consultar Métricas de Desempenho | US6 | C6 | M6 | Scrum Master | implementado (sem filtros) |
 | UC7 Comentar Funcionalidade | US7 | C7 | M7 | Software Developer | implementado (CA1; sem menções) |
 | UC8 Criar e Gerir Milestones | US8 | C8 | M8 | Product Owner | implementado (escolhe e move, sem arrastar) |
 
@@ -71,7 +71,7 @@ O UC1 corresponde à US2 e o UC2 à US1, porque os casos de uso seguem a ordem d
 | **Dados** | Funcionalidades, relações de dependência entre elas, sprints |
 | **Estímulo** | O developer abre a vista de Roadmap. |
 | **Resposta** | Setas a ligar as funcionalidades dependentes, com destaque para as tarefas que impedem o início do trabalho (US4 CA1). |
-| **Comentários** | **Filtrar por Sprint** (`extend`): mostra só as dependências das tarefas desse sprint (CA2). Por implementar. |
+| **Comentários** | **Filtrar por Sprint** (`extend`): mostra só as dependências das tarefas desse sprint (CA2). Implementado. |
 
 ## UC5 — Votar em Funcionalidade
 

@@ -2,7 +2,7 @@
 
 Esta versão corrige as lacunas que a comparação com os casos de uso, os critérios de aceitação e a arquitetura mostrou na versão entregue no Jira. As classes e as operações continuam a vir dos casos de uso; o que mudou está na tabela no fim.
 
-**Como obter a imagem:** abre https://mermaid.live, cola o bloco abaixo e usa *Actions → PNG*. Também renderiza no GitHub.
+**Como obter a imagem:** abre https://mermaid.live, cola o código de um dos dois diagramas (o do domínio, logo a seguir, ou o dos casos de uso e repositórios, mais abaixo) e usa *Actions → PNG*. Também renderiza no GitHub.
 
 ```mermaid
 classDiagram
@@ -14,47 +14,47 @@ classDiagram
         -name: String
         -email: String
         -passwordHash: String
-        +login(): void
-        +logout(): void
-        +commentOnFeature(f: FeatureRequest, text: String): Comment
+        +login() void
+        +logout() void
+        +commentOnFeature(f: FeatureRequest, text: String) Comment
     }
     note for User "O Customer não comenta: o controlo de acesso por perfil recusa (403)."
     class Customer {
-        +submitFeatureRequest(title: String, description: String, category: FeatureCategory, tags: FeatureTag[]): FeatureRequest
-        +voteOnFeature(f: FeatureRequest): Vote
+        +submitFeatureRequest(title: String, description: String, category: FeatureCategory, tags: FeatureTag[]) FeatureRequest
+        +voteOnFeature(f: FeatureRequest) Vote
     }
     class ProductOwner {
-        +generateAIPriority(): void
-        +reviewFeature(f: FeatureRequest, decision: FeatureStatus, reason: String): void
-        +assignFeature(f: FeatureRequest, t: Team): void
+        +generateAIPriority() void
+        +reviewFeature(f: FeatureRequest, decision: FeatureStatus, reason: String) void
+        +assignFeature(f: FeatureRequest, t: Team) void
     }
     class SoftwareDeveloper {
-        +viewDependencies(s: SprintBacklog): void
+        +viewDependencies(s: SprintBacklog) void
     }
     class ScrumMaster {
-        +viewMetrics(t: Team, period: String): Metrics
+        +viewMetrics(t: Team, period: String) Metrics
     }
 
     class ProductBacklog {
-        +prioritizeFeatures(): void
+        +prioritizeFeatures() void
     }
     class SprintBacklog {
         -sprintNumber: Int
-        +addFeature(f: FeatureRequest): void
+        +addFeature(f: FeatureRequest) void
     }
     class Roadmap {
-        +addMilestone(title: String, releaseDate: Date): Milestone
+        +addMilestone(title: String, releaseDate: Date) Milestone
     }
     class Milestone {
         -title: String
         -releaseDate: Date
-        +linkFeature(f: FeatureRequest): void
-        +progress(): Int
+        +linkFeature(f: FeatureRequest) void
+        +progress() Int
     }
     class Team {
         -name: String
         -capacity: Int
-        +hasCapacityFor(f: FeatureRequest): Boolean
+        +hasCapacityFor(f: FeatureRequest) Boolean
     }
 
     class FeatureRequest {
@@ -71,9 +71,9 @@ classDiagram
         -createdAt: Date
         -startedAt: Date
         -completedAt: Date
-        +calculateImpact(): Int
-        +updateStatus(s: FeatureStatus): void
-        +addDependency(f: FeatureRequest): void
+        +calculateImpact() Int
+        +updateStatus(s: FeatureStatus) void
+        +addDependency(f: FeatureRequest) void
     }
     class Vote {
         -createdAt: Date
@@ -161,6 +161,89 @@ classDiagram
     FeatureRequest ..> FeatureTag : uses
 ```
 
+## Casos de uso e repositórios (o que os diagramas de sequência mostram)
+
+Os diagramas de sequência (UC1, UC2 e UC5) têm como participantes classes que não são do domínio: os casos de uso, o repositório e o estimador. Por isso este segundo diagrama mostra a camada de aplicação e a infraestrutura **como estão no código**, e a ligação ao domínio (`FeatureRequest`).
+
+```mermaid
+classDiagram
+    direction LR
+
+    class SubmitFeature {
+        <<caso_de_uso>>
+        +execute(pedido, confirmDuplicate) FeatureRequest
+    }
+    class VoteFeature {
+        <<caso_de_uso>>
+        +execute(featureId, userId) votos e voted
+    }
+    class ReviewFeature {
+        <<caso_de_uso>>
+        +execute(featureId, status, reason) FeatureRequest
+    }
+    class ListFeatures {
+        <<caso_de_uso>>
+        +execute(userId) FeatureRequest[]
+    }
+    class PrioritizeBacklogAI {
+        <<caso_de_uso>>
+        +execute(apply) ordem sugerida
+    }
+    class HeuristicEstimator {
+        <<infraestrutura>>
+        +estimate(pedido) impacto e esforço
+    }
+    class calculatePriorityScore {
+        <<função_do_domínio>>
+        +calculatePriorityScore(impact, effort, votes) int
+    }
+    class FeatureRepository {
+        <<contrato_implícito>>
+        +add(pedido)
+        +list()
+        +findById(id)
+        +updateScores(pontuações)
+        +updateStatus(id, status, decisionNote)
+        +setMilestone(featureId, milestoneId)
+        +hasVoted(featureId, userId)
+        +addVote(featureId, userId)
+        +removeVote(featureId, userId)
+        +countVotes(featureId)
+        +countVotesByFeature()
+        +votedFeatureIds(userId)
+    }
+    class PostgresFeatureRepository {
+        <<infraestrutura>>
+    }
+    class InMemoryFeatureRepository {
+        <<infraestrutura>>
+    }
+    class FeatureRequest
+
+    SubmitFeature ..> FeatureRepository : list, add
+    VoteFeature ..> FeatureRepository : findById, hasVoted, addVote, removeVote, countVotes
+    ReviewFeature ..> FeatureRepository : findById, updateStatus
+    ListFeatures ..> FeatureRepository : list, countVotesByFeature, votedFeatureIds
+    PrioritizeBacklogAI ..> FeatureRepository : list, countVotesByFeature, updateScores
+    PrioritizeBacklogAI ..> HeuristicEstimator : estimate
+    PrioritizeBacklogAI ..> calculatePriorityScore : usa
+    PostgresFeatureRepository ..|> FeatureRepository
+    InMemoryFeatureRepository ..|> FeatureRepository
+    FeatureRepository ..> FeatureRequest : guarda
+```
+
+- **O repositório é um contrato implícito.** O JavaScript não tem interfaces: `FeatureRepository` não existe como ficheiro, mas `PostgresFeatureRepository` e `InMemoryFeatureRepository` têm exatamente os mesmos métodos. Sem `DATABASE_URL` a API usa o segundo, o que permite correr os testes sem base de dados.
+- **A "IA" é o `HeuristicEstimator`:** dá impacto e esforço fixos por categoria (Interface 70/3, Segurança 80/5, Integrações 80/8, Relatórios 50/5). A pontuação sai de `calculatePriorityScore`, que está no domínio.
+- **Os restantes casos de uso** seguem o mesmo padrão e não estão no diagrama para não o encher:
+
+| Casos de uso | Repositórios que usam | História |
+|---|---|---|
+| `CreateMilestone`, `ListMilestones`, `AssignFeatureToMilestone` | `MilestoneRepository` (`add`, `list`, `findById`); os dois últimos usam também o `FeatureRepository` | US8 |
+| `AddComment`, `ListComments` | `CommentRepository` (`add`, `listByFeature`) e o `FeatureRepository` (`findById`) | US7 |
+| `RegisterUser`, `LoginUser` | `UserRepository` (`add`, `findByEmail`, `findById`) e o gerador de hashes (scrypt) | contas |
+
+> **Uma exceção à regra de dependência:** `RegisterUser` e `LoginUser` importam o gerador de hashes diretamente da camada `infrastructure`. Os outros casos de uso só conhecem o repositório.
+
 ## O que mudou face à versão do Jira
 
 | # | Lacuna | Como ficou |
@@ -179,6 +262,7 @@ classDiagram
 | 12 | Categoria "ideia, melhoria ou bug" | Enumerações `FeatureCategory` (Interface, Segurança, Integrações, Relatórios) e `FeatureTag` (UI, Acessibilidade, Mobile, Desempenho), como no ecrã M2 do protótipo. |
 | 13 | Rejeição sem motivo | `FeatureRequest.decisionNote`: o motivo que a PO escreve, que o cliente vê em "Os meus pedidos" (M11). |
 | 14 | Contas sem palavra-passe | `User.passwordHash` (scrypt). O registo e o login existem no código (ecrãs "Criar conta" e "Entrar"). |
+| 15 | Os diagramas de sequência usam casos de uso e repositórios que o diagrama de classes não tinha | Segundo diagrama, **Casos de uso e repositórios**: `SubmitFeature`, `VoteFeature`, `ReviewFeature`, `ListFeatures`, `PrioritizeBacklogAI`, `HeuristicEstimator`, `calculatePriorityScore` e o contrato `FeatureRepository` com as suas duas implementações. |
 
 ### Decisão a confirmar com a equipa: quem vê as métricas
 
@@ -202,11 +286,14 @@ A especificação revista (personas, cenários e histórias) põe a US6 no **Scr
 
 | Classe | No código | Estado |
 |---|---|---|
-| `User` e os quatro perfis | `domain/User.js`; tabela `users`; `RegisterUser`, `LoginUser` | implementado (o perfil é escolhido no registo) |
+| `User` e os quatro perfis | `domain/User.js`; tabela `users`; `RegisterUser`, `LoginUser` | implementado (o registo cria sempre um Cliente) |
 | `FeatureRequest`, `FeatureStatus`, `FeatureCategory`, `FeatureTag` | `domain/FeatureRequest.js`, `enums.js`; tabela `features` | implementado (sem `addDependency`) |
 | `Vote` | tabela `votes`; `VoteFeature` | implementado |
 | `StateTransition` | tabela `state_transition_logs` (escrita ao criar o pedido e a cada mudança de estado, só com PostgreSQL) | guardado; falta ler para as métricas |
 | `Milestone`, `Roadmap` | `domain/Milestone.js`; tabela `milestones`; `CreateMilestone`, `ListMilestones`, `AssignFeatureToMilestone` | implementado (o `Roadmap` é implícito: há um só) |
 | `Comment` | `domain/Comment.js`; tabela `comments`; `AddComment`, `ListComments` | implementado |
 | `ProductOwner.generateAIPriority`, `reviewFeature` | `PrioritizeBacklogAI`, `ReviewFeature` | implementado |
-| `Team`, `SprintBacklog`, `Metrics`, `Notification`, dependências | — | por fazer (US3, US4, US6 e as notificações) |
+| `FeatureRepository` (contrato implícito) | `InMemoryFeatureRepository`, `PostgresFeatureRepository` (mesmos 18 métodos); não existe como ficheiro | implementado |
+| `HeuristicEstimator`, `calculatePriorityScore` | `infrastructure/ai/HeuristicEstimator.js`, `domain/priorityScore.js` | implementado |
+| `Team`, `SprintBacklog`, `Notification`, dependências | `domain/Planning.js` (`createTeam`, `createSprint`, `createNotification`); `AssignFeatureToTeam`, `AddDependency`, `GetRoadmap`, `Notifier`; tabelas `teams`, `team_members`, `sprints`, `feature_dependencies`, `notifications` | implementado (o "SprintBacklog" é o sprint e os pedidos que lhe foram atribuídos) |
+| `Metrics` | `GetMetrics` (calculado em cada pedido, sem tabela) | implementado (sem filtros) |

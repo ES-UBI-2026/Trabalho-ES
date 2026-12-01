@@ -1,0 +1,55 @@
+@startuml seq_UC5_votar
+skinparam shadowing false
+skinparam ArrowColor #3A3A3A
+skinparam sequenceMessageAlign center
+autonumber
+title Votar / retirar voto (UC5 · US5 · C5)
+footer Só o Cliente vota (403 nos outros perfis). Sem DATABASE_URL o repositório é o InMemoryFeatureRepository.
+
+actor "Cliente" as C
+participant "React SPA\n(FeatureList)" as UI
+participant "API REST\n(JWT · RBAC)" as API
+participant "VoteFeature\n(caso de uso)" as UC
+participant "FeatureRepository\n(PostgreSQL ou memória)" as REPO
+
+C -> UI : tocar no botão de votar
+activate UI
+UI -> API : POST /api/features/:id/votes
+activate API
+API -> UC : execute({ featureId, userId })
+activate UC
+UC -> REPO : findById(featureId)
+activate REPO
+REPO --> UC : pedido (ou nenhum)
+deactivate REPO
+
+alt pedido inexistente
+  UC --> API : NotFoundError
+  API --> UI : 404
+  UI --> C : mostrar "Não foi possível registar o voto"
+else pedido REJEITADO
+  UC --> API : InvalidStateError
+  API --> UI : 409 INVALID_STATE\n("Pedidos rejeitados não aceitam votos")
+  UI --> C : mostrar "Não foi possível registar o voto"
+else pedido aceita votos
+  UC -> REPO : hasVoted(featureId, userId)
+  activate REPO
+  REPO --> UC : sim ou não
+  deactivate REPO
+  alt ainda não votou
+    UC -> REPO : addVote(featureId, userId)
+  else já votou
+    UC -> REPO : removeVote(featureId, userId)
+  end
+  UC -> REPO : countVotes(featureId)
+  activate REPO
+  REPO --> UC : total de votos
+  deactivate REPO
+  UC --> API : { featureId, votes, voted }
+  API --> UI : 200 OK
+  UI --> C : atualizar o contador e o botão
+end
+deactivate UC
+deactivate API
+deactivate UI
+@enduml

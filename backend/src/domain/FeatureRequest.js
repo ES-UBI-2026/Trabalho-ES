@@ -34,9 +34,13 @@ export function createFeatureRequest(
     status: FeatureStatus.EM_ANALISE,
     decisionNote: null, // motivo da rejeição, mostrado ao cliente em "Os meus pedidos" (M11)
     priorityScore: 0,
+    manualPriority: false, // true quando a PO fixou a prioridade à mão (US1 CA3): a IA deixa de a recalcular
     effort: null,
     impact: null,
     milestoneId: null, // no máximo uma milestone (US8)
+    teamId: null, // equipa, sprint e developer a quem a PO atribuiu o pedido (US3)
+    sprintId: null,
+    assigneeId: null,
     createdAt: now,
     startedAt: null, // preenchido ao passar a EM_DESENVOLVIMENTO (início do Cycle Time)
     completedAt: null, // preenchido ao passar a CONCLUIDA

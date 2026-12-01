@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { login, register } from './api.js';
-import { REGISTER_ROLES } from './labels.js';
 
 const NO_CONNECTION = 'Não foi possível ligar à API. Confirme que o backend está a correr.';
 const FIELD = { name: 'O nome', email: 'O email', password: 'A palavra-passe', role: 'O perfil' };
@@ -92,9 +91,9 @@ export function Login({ onSession, onCreateAccount }) {
 }
 
 // Ecrã "Criar conta".
-// shortcut: o perfil é escolhido por quem cria a conta, como no protótipo; num sistema real seria atribuído por um administrador.
+// A conta nova é sempre de Cliente; os outros perfis são atribuídos pela equipa.
 export function Register({ onSession, onLogin }) {
-  const [form, setForm] = useState({ name: '', email: '', password: '', role: 'CUSTOMER' });
+  const [form, setForm] = useState({ name: '', email: '', password: '' });
   const [errors, setErrors] = useState({});
   const [failure, setFailure] = useState(null);
   const [sending, setSending] = useState(false);
@@ -140,17 +139,6 @@ export function Register({ onSession, onLogin }) {
         )}
       </div>
       <PasswordField id="register-password" value={form.password} onChange={set('password')} hint="Pelo menos 8 caracteres." error={errors.password} autoComplete="new-password" />
-      <fieldset>
-        <legend>Perfil</legend>
-        <div className="row">
-          {REGISTER_ROLES.map(({ value, label }) => (
-            <label key={value} className={form.role === value ? 'chip on' : 'chip'}>
-              <input type="radio" name="role" value={value} checked={form.role === value} onChange={() => set('role')(value)} />
-              {label}
-            </label>
-          ))}
-        </div>
-      </fieldset>
       {failure && (
         <p className="error" role="alert">
           {failure}

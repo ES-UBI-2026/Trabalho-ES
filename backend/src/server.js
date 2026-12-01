@@ -10,7 +10,13 @@ import { PostgresCommentRepository } from './infrastructure/postgres/PostgresCom
 import { PostgresUserRepository } from './infrastructure/postgres/PostgresUserRepository.js';
 import { InMemoryRevokedTokenRepository } from './infrastructure/InMemoryRevokedTokenRepository.js';
 import { PostgresRevokedTokenRepository } from './infrastructure/postgres/PostgresRevokedTokenRepository.js';
-import { DEMO_USERS, seedDemoUsers } from './seedDemoUsers.js';
+import { DEMO_USERS, seedDemoPlanning, seedDemoUsers } from './seedDemoUsers.js';
+import { InMemoryTeamRepository } from './infrastructure/InMemoryTeamRepository.js';
+import { InMemorySprintRepository } from './infrastructure/InMemorySprintRepository.js';
+import { InMemoryNotificationRepository } from './infrastructure/InMemoryNotificationRepository.js';
+import { PostgresTeamRepository } from './infrastructure/postgres/PostgresTeamRepository.js';
+import { PostgresSprintRepository } from './infrastructure/postgres/PostgresSprintRepository.js';
+import { PostgresNotificationRepository } from './infrastructure/postgres/PostgresNotificationRepository.js';
 import { resolveJwtSecret } from './jwtSecret.js';
 
 const { NODE_ENV, JWT_SECRET, DATABASE_URL, ENABLE_DEV_TOKENS, SEED_DEMO_USERS, DEMO_PASSWORD, PORT = 3000, HOST = '127.0.0.1' } = process.env;
@@ -31,6 +37,9 @@ if (DATABASE_URL) {
     commentRepository: new PostgresCommentRepository(pool),
     userRepository: new PostgresUserRepository(pool),
     revokedTokenRepository: new PostgresRevokedTokenRepository(pool),
+    teamRepository: new PostgresTeamRepository(pool),
+    sprintRepository: new PostgresSprintRepository(pool),
+    notificationRepository: new PostgresNotificationRepository(pool),
   };
   console.log('PostgreSQL ligado');
 } else {
@@ -40,6 +49,9 @@ if (DATABASE_URL) {
     commentRepository: new InMemoryCommentRepository(),
     userRepository: new InMemoryUserRepository(),
     revokedTokenRepository: new InMemoryRevokedTokenRepository(),
+    teamRepository: new InMemoryTeamRepository(),
+    sprintRepository: new InMemorySprintRepository(),
+    notificationRepository: new InMemoryNotificationRepository(),
   };
   console.warn('DATABASE_URL não definido: a usar memória (os dados perdem-se ao reiniciar)');
 }
@@ -47,6 +59,7 @@ if (DATABASE_URL) {
 if (SEED_DEMO_USERS === 'true') {
   if (!DEMO_PASSWORD) throw new Error('DEMO_PASSWORD é obrigatório com SEED_DEMO_USERS=true');
   await seedDemoUsers(repositories.userRepository, DEMO_PASSWORD);
+  await seedDemoPlanning(repositories);
   console.log(`Contas de demonstração: ${DEMO_USERS.map((u) => u.email).join(', ')}`);
 }
 

@@ -49,7 +49,7 @@ test('o Customer entra no telemóvel, com a barra inferior Pedidos, Submeter e O
   expect(await screen.findByRole('heading', { name: 'Os meus pedidos' })).toBeTruthy();
 });
 
-test('a Product Owner entra com a sidebar: Backlog e Milestones abertos, o resto desenhado para o Sprint 5', async () => {
+test('a Product Owner entra com a sidebar: Backlog, Sprint, Roadmap, Milestones e Notificações abertos; o Dashboard é do Scrum Master', async () => {
   stubApi({ 'POST /api/auth/login': login(user('PRODUCT_OWNER', 'Sofia Almeida')) });
   const u = userEvent.setup();
   render(<App />);
@@ -59,13 +59,27 @@ test('a Product Owner entra com a sidebar: Backlog e Milestones abertos, o resto
   expect(await screen.findByRole('heading', { name: 'Backlog' })).toBeTruthy();
   expect(screen.getByText('Sofia Almeida')).toBeTruthy();
   expect(screen.getByText('Product Owner')).toBeTruthy();
-  for (const name of [/^Sprint/, /^Roadmap/, /^Dashboard/, /^Notificações/]) {
-    expect(screen.getByRole('button', { name }).disabled).toBe(true);
+  for (const name of [/^Sprint/, /^Roadmap/, /^Notificações/, 'Milestones']) {
+    expect(screen.getByRole('button', { name }).disabled).toBe(false);
   }
-  expect(screen.getByRole('button', { name: 'Milestones' }).disabled).toBe(false);
+  expect(screen.getByRole('button', { name: /^Dashboard/ }).disabled).toBe(true);
 
   await u.click(screen.getByRole('button', { name: 'Milestones' }));
   expect(await screen.findByRole('heading', { name: 'Milestones' })).toBeTruthy();
+});
+
+test('o Scrum Master abre o Dashboard com as métricas', async () => {
+  const metrics = { completed: 1, averageLeadTimeHours: 30, averageCycleTimeHours: 10, features: [{ id: 'a', title: 'Modo escuro', leadTimeHours: 30, cycleTimeHours: 10 }] };
+  stubApi({ 'POST /api/auth/login': login(user('SCRUM_MASTER', 'Ricardo Neves')), 'GET /api/metrics': respond(200, metrics) });
+  const u = userEvent.setup();
+  render(<App />);
+  await signIn(u);
+
+  const dashboard = await screen.findByRole('button', { name: 'Dashboard' });
+  expect(dashboard.disabled).toBe(false);
+  await u.click(dashboard);
+  expect(await screen.findByText('Lead Time médio')).toBeTruthy();
+  expect(screen.getAllByText('30 h').length).toBeGreaterThan(0); // a média e o pedido
 });
 
 test('o Developer não gere milestones: o item aparece desativado', async () => {
@@ -140,4 +154,68 @@ test('sem "Manter sessão iniciada" a sessão fica só no separador', async () =
 
   expect(localStorage.getItem('roadflow.session')).toBeNull();
   expect(sessionStorage.getItem('roadflow.session')).not.toBeNull();
+});
+
+test('se o cookie passou a ser de outra conta (outro separador), este separador volta ao ecrã Entrar sem anular a sessão nova', async () => {
+  localStorage.setItem('roadflow.session', JSON.stringify({ user: user('CUSTOMER', 'Helena Ribeiro') }));
+  const fetchMock = stubApi({ 'GET /api/auth/me': respond(200, { user: { id: 'id-PRODUCT_OWNER', name: 'Sofia Almeida', role: 'PRODUCT_OWNER' } }) });
+  render(<App />);
+
+  expect(await screen.findByRole('heading', { name: 'Entrar' })).toBeTruthy();
+  expect(fetchMock).not.toHaveBeenCalledWith('/api/auth/logout', expect.anything()); // não pode apagar a sessão da outra conta
+});
+
+test('se o cookie é da mesma conta, o ecrã fica como está', async () => {
+  localStorage.setItem('roadflow.session', JSON.stringify({ user: user('CUSTOMER', 'Helena Ribeiro') }));
+  stubApi({ 'GET /api/auth/me': respond(200, { user: { id: 'id-CUSTOMER', name: 'Helena Ribeiro', role: 'CUSTOMER' } }) });
+  render(<App />);
+
+  expect(await screen.findByRole('button', { name: 'Submeter' })).toBeTruthy();
+  expect(screen.queryByRole('heading', { name: 'Entrar' })).toBeNull();
+});
+
+test('a sidebar mostra as notificações por ler, e abrir o ecrã deixa marcá-las como lidas', async () => {
+  const note = { id: 'n1', message: 'Foi-lhe atribuído o pedido “Modo escuro”.', createdAt: new Date().toISOString(), readAt: null };
+  const fetchMock = stubApi({
+    'POST /api/auth/login': login(user('SOFTWARE_DEVELOPER', 'Tiago Silva')),
+    'GET /api/notifications': respond(200, { unread: 1, items: [note] }),
+    'POST /api/notifications/n1/read': respond(204, null),
+  });
+  const u = userEvent.setup();
+  render(<App />);
+  await signIn(u);
+
+  expect(await screen.findByLabelText('1 por ler')).toBeTruthy();
+  await u.click(screen.getByRole('button', { name: /^Notificações/ }));
+  await u.click(await screen.findByRole('button', { name: /Marcar como lida/ }));
+
+  expect(fetchMock).toHaveBeenCalledWith('/api/notifications/n1/read', expect.objectContaining({ method: 'POST' }));
+});
+
+test('o Developer abre o Roadmap, mas o Sprint é só da Product Owner', async () => {
+  stubApi({
+    'POST /api/auth/login': login(user('SOFTWARE_DEVELOPER', 'Tiago Silva')),
+    'GET /api/roadmap': respond(200, { sprints: [], features: [], dependencies: [] }),
+  });
+  const u = userEvent.setup();
+  render(<App />);
+  await signIn(u);
+
+  expect((await screen.findByRole('button', { name: /^Sprint/ })).disabled).toBe(true);
+  await u.click(screen.getByRole('button', { name: /^Roadmap/ }));
+  expect(await screen.findByRole('heading', { name: 'Roadmap' })).toBeTruthy();
+});
+
+test('a Product Owner abre o Sprint', async () => {
+  stubApi({
+    'POST /api/auth/login': login(user('PRODUCT_OWNER', 'Sofia Almeida')),
+    'GET /api/sprints': respond(200, []),
+    'GET /api/developers': respond(200, []),
+  });
+  const u = userEvent.setup();
+  render(<App />);
+  await signIn(u);
+
+  await u.click(await screen.findByRole('button', { name: /^Sprint/ }));
+  expect(await screen.findByText('Ainda não há sprints.')).toBeTruthy();
 });

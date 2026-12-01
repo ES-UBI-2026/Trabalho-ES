@@ -33,6 +33,7 @@ export class PrioritizeBacklogAI {
   }
 
   async #score(feature, votes) {
+    if (feature.manualPriority) return { ...feature, votes }; // fixada pela PO (US1 CA3): não se recalcula
     const { effort, impact } = await this.#estimatesFor(feature);
     return { ...feature, effort, impact, votes, priorityScore: calculatePriorityScore({ impact, effort, votes }) };
   }

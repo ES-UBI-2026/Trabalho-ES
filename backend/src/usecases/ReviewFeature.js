@@ -22,7 +22,7 @@ export class ReviewFeature {
       throw new InvalidStateError('Só é possível aprovar ou rejeitar pedidos em análise');
     }
 
-    await this.repo.updateStatus(featureId, status, note);
+    if (!(await this.repo.updateStatus(featureId, status, note, feature.status))) throw new InvalidStateError('Este pedido já foi decidido');
     return { ...feature, status, decisionNote: note };
   }
 }

@@ -22,13 +22,7 @@ export const TAGS = [
 export const CATEGORY_LABEL = Object.fromEntries(CATEGORIES.map(({ value, label }) => [value, label]));
 export const TAG_LABEL = Object.fromEntries(TAGS.map(({ value, label }) => [value, label]));
 
-// Perfis do ecrã "Criar conta" e a legenda do utilizador na sidebar.
-export const REGISTER_ROLES = [
-  { value: 'CUSTOMER', label: 'Cliente' },
-  { value: 'PRODUCT_OWNER', label: 'Product Owner' },
-  { value: 'SOFTWARE_DEVELOPER', label: 'Developer' },
-  { value: 'SCRUM_MASTER', label: 'Scrum Master' },
-];
+// Legenda do utilizador na sidebar.
 export const ROLE_TITLE = {
   CUSTOMER: 'Cliente',
   PRODUCT_OWNER: 'Product Owner',

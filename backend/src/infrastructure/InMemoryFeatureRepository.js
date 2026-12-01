@@ -2,6 +2,8 @@
 export class InMemoryFeatureRepository {
   #features = new Map();
   #votes = new Map(); // featureId -> Set de userId
+  #adjustments = [];
+  #dependencies = []; // { featureId, dependsOnId }
 
   async add(feature) {
     this.#features.set(feature.id, { ...feature });
@@ -24,9 +26,50 @@ export class InMemoryFeatureRepository {
     }
   }
 
-  async updateStatus(id, status, decisionNote = null) {
+  // US3: atribui o pedido a uma equipa e sprint e começa-o (EM_DESENVOLVIMENTO). Só se ainda estiver em "from"; devolve se mudou.
+  async assignFeature(id, { teamId, sprintId, assigneeId, effort, impact }, from) {
     const f = this.#features.get(id);
-    if (f) Object.assign(f, { status, decisionNote });
+    if (!f || f.status !== from) return false;
+    Object.assign(f, { teamId, sprintId, assigneeId, status: 'EM_DESENVOLVIMENTO', startedAt: f.startedAt ?? new Date() });
+    if (effort != null) f.effort = effort;
+    if (impact != null) f.impact = impact;
+    return true;
+  }
+
+  // US4: dependências entre pedidos ("featureId depende de dependsOnId").
+  async listDependencies() {
+    return this.#dependencies.map((d) => ({ ...d }));
+  }
+
+  async addDependency(featureId, dependsOnId) {
+    if (!this.#dependencies.some((d) => d.featureId === featureId && d.dependsOnId === dependsOnId)) this.#dependencies.push({ featureId, dependsOnId });
+  }
+
+  async removeDependency(featureId, dependsOnId) {
+    this.#dependencies = this.#dependencies.filter((d) => !(d.featureId === featureId && d.dependsOnId === dependsOnId));
+  }
+
+  // Ajuste manual da prioridade (US1 CA3): grava a pontuação, marca-a como manual e regista o ajuste.
+  async setManualPriority(id, priorityScore, userId) {
+    const f = this.#features.get(id);
+    if (!f) return;
+    this.#adjustments.push({ featureId: id, userId, previousScore: f.priorityScore, newScore: priorityScore, createdAt: new Date() });
+    Object.assign(f, { priorityScore, manualPriority: true });
+  }
+
+  async listPriorityAdjustments(featureId) {
+    return this.#adjustments.filter((a) => a.featureId === featureId).map((a) => ({ ...a }));
+  }
+
+  // "from": só muda se o pedido ainda estiver nesse estado (dois pedidos em simultâneo não passam os dois). Devolve se mudou.
+  async updateStatus(id, status, decisionNote = null, from = undefined) {
+    const f = this.#features.get(id);
+    if (!f || (from !== undefined && f.status !== from)) return false;
+    const now = new Date();
+    Object.assign(f, { status, decisionNote });
+    if (status === 'EM_DESENVOLVIMENTO') f.startedAt ??= now; // início do Cycle Time
+    if (status === 'CONCLUIDA') f.completedAt = now;
+    return true;
   }
 
   async setMilestone(featureId, milestoneId) {

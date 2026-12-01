@@ -28,12 +28,32 @@ export const makeApi = (onUnauthorized) => {
     return result;
   };
   return {
+    me: () => call('GET', '/api/auth/me'),
+    // US3: sprints, equipas e atribuição (a Product Owner planeia; a equipa consulta).
+    listSprints: () => call('GET', '/api/sprints'),
+    createSprint: (data) => call('POST', '/api/sprints', data),
+    listTeams: (sprintId) => call('GET', sprintId ? `/api/teams?sprintId=${sprintId}` : '/api/teams'),
+    createTeam: (data) => call('POST', '/api/teams', data),
+    listDevelopers: () => call('GET', '/api/developers'),
+    assignFeature: (id, data) => call('POST', `/api/features/${id}/assignment`, data),
+    // US4: dependências e Roadmap.
+    getRoadmap: (sprintId) => call('GET', sprintId ? `/api/roadmap?sprintId=${sprintId}` : '/api/roadmap'),
+    addDependency: (id, dependsOnId) => call('POST', `/api/features/${id}/dependencies`, { dependsOnId }),
+    removeDependency: (id, dependsOnId) => call('DELETE', `/api/features/${id}/dependencies/${dependsOnId}`),
+    // Notificações do próprio utilizador.
+    listNotifications: () => call('GET', '/api/notifications'),
+    markNotificationRead: (id) => call('POST', `/api/notifications/${id}/read`),
     listFeatures: () => call('GET', '/api/features'),
     submitFeature: (data, { confirm = false } = {}) => call('POST', `/api/features${confirm ? '?confirm=true' : ''}`, data),
     vote: (id) => call('POST', `/api/features/${id}/votes`),
     // apply false: só sugere a ordem ("Sugerir ordem"); apply true: grava-a ("Aplicar").
     prioritizeBacklog: ({ apply = true } = {}) => call('POST', '/api/backlog/ai-prioritize', { apply }),
+    // US1 CA3: a Product Owner fixa a prioridade de um pedido (1 a 100).
+    setPriority: (id, priorityScore) => call('PATCH', `/api/features/${id}/priority`, { priorityScore }),
     setStatus: (id, status, reason) => call('PATCH', `/api/features/${id}/status`, reason ? { status, reason } : { status }),
+    // O developer conclui o pedido que lhe foi atribuído (alimenta as métricas); o Scrum Master vê as métricas (US6).
+    advanceFeature: (id, status) => call('PATCH', `/api/features/${id}/progress`, { status }),
+    getMetrics: () => call('GET', '/api/metrics'),
     listMilestones: () => call('GET', '/api/milestones'),
     createMilestone: (data) => call('POST', '/api/milestones', data),
     assignToMilestone: (milestoneId, featureId) => call('POST', `/api/milestones/${milestoneId}/features`, { featureId }),

@@ -6,6 +6,18 @@ import { ListFeatures } from '../usecases/ListFeatures.js';
 import { VoteFeature } from '../usecases/VoteFeature.js';
 import { PrioritizeBacklogAI } from '../usecases/PrioritizeBacklogAI.js';
 import { ReviewFeature } from '../usecases/ReviewFeature.js';
+import { AdvanceFeature } from '../usecases/AdvanceFeature.js';
+import { SetManualPriority } from '../usecases/SetManualPriority.js';
+import { CreateSprint, CreateTeam, ListDevelopers, ListSprints, ListTeams } from '../usecases/Teams.js';
+import { AssignFeatureToTeam } from '../usecases/AssignFeatureToTeam.js';
+import { AddDependency, GetRoadmap, RemoveDependency } from '../usecases/Roadmap.js';
+import { Notifier } from '../usecases/Notifier.js';
+import { ListNotifications, MarkNotificationRead } from '../usecases/Notifications.js';
+import { InMemoryTeamRepository } from '../infrastructure/InMemoryTeamRepository.js';
+import { InMemorySprintRepository } from '../infrastructure/InMemorySprintRepository.js';
+import { InMemoryNotificationRepository } from '../infrastructure/InMemoryNotificationRepository.js';
+import { LogEmailSender } from '../infrastructure/LogEmailSender.js';
+import { GetMetrics } from '../usecases/GetMetrics.js';
 import { CreateMilestone } from '../usecases/CreateMilestone.js';
 import { ListMilestones } from '../usecases/ListMilestones.js';
 import { AssignFeatureToMilestone } from '../usecases/AssignFeatureToMilestone.js';
@@ -20,6 +32,8 @@ import {
   InvalidStateError,
   EmailTakenError,
   InvalidCredentialsError,
+  ForbiddenError,
+  CapacityExceededError,
 } from '../domain/errors.js';
 import { Role } from '../domain/enums.js';
 import { HeuristicEstimator } from '../infrastructure/ai/HeuristicEstimator.js';
@@ -28,6 +42,7 @@ import { InMemoryCommentRepository } from '../infrastructure/InMemoryCommentRepo
 import { InMemoryUserRepository } from '../infrastructure/InMemoryUserRepository.js';
 import { InMemoryRevokedTokenRepository } from '../infrastructure/InMemoryRevokedTokenRepository.js';
 import { authenticate, readToken, requireRole, SESSION_COOKIE } from './middleware/auth.js';
+import { rateLimit } from './middleware/rateLimit.js';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DEV_USER = /^[a-z0-9_-]{1,30}$/i;
@@ -45,16 +60,30 @@ export function createApp({
   milestoneRepository = new InMemoryMilestoneRepository(),
   commentRepository = new InMemoryCommentRepository(),
   userRepository = new InMemoryUserRepository(),
+  teamRepository = new InMemoryTeamRepository(),
+  sprintRepository = new InMemorySprintRepository(),
+  notificationRepository = new InMemoryNotificationRepository(),
+  emailSender = new LogEmailSender(),
   revokedTokenRepository = new InMemoryRevokedTokenRepository(),
   jwtSecret,
   estimator = new HeuristicEstimator(),
   enableDevTokens = false,
   secureCookies = false, // true só com HTTPS (produção)
+  allowUnrevocableTokens = false, // só para testes: aceita tokens sem identificador
+  // Tentativas de entrada por IP e email (15 minutos) e contas novas por IP (1 hora).
+  rateLimits = { login: { windowMs: 15 * 60_000, max: 10 }, register: { windowMs: 60 * 60_000, max: 10 } },
 }) {
   const app = express();
+  app.disable('x-powered-by');
+  app.use((req, res, next) => {
+    res.set({ 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store' });
+    next();
+  });
   app.use(express.json());
 
-  const auth = authenticate(jwtSecret, revokedTokenRepository);
+  const auth = authenticate(jwtSecret, revokedTokenRepository, { allowUnrevocable: allowUnrevocableTokens });
+  const limitLogin = rateLimit({ ...rateLimits.login, key: (req) => `${req.ip}|${String(req.body?.email ?? '').toLowerCase()}` });
+  const limitRegister = rateLimit(rateLimits.register);
   const registerUser = new RegisterUser(userRepository);
   const loginUser = new LoginUser(userRepository);
   const SESSION_HOURS = 8;
@@ -71,6 +100,21 @@ export function createApp({
   const voteFeature = new VoteFeature(featureRepository);
   const prioritizeBacklog = new PrioritizeBacklogAI(featureRepository, estimator);
   const reviewFeature = new ReviewFeature(featureRepository);
+  const advanceFeature = new AdvanceFeature(featureRepository, teamRepository);
+  const setManualPriority = new SetManualPriority(featureRepository);
+  const notifier = new Notifier(notificationRepository, userRepository, emailSender);
+  const assignToTeam = new AssignFeatureToTeam({ featureRepository, teamRepository, sprintRepository, estimator, notifier });
+  const createSprint = new CreateSprint(sprintRepository);
+  const listSprints = new ListSprints(sprintRepository);
+  const createTeam = new CreateTeam(teamRepository, userRepository);
+  const listTeams = new ListTeams(teamRepository, userRepository, featureRepository);
+  const listDevelopers = new ListDevelopers(userRepository);
+  const addDependency = new AddDependency(featureRepository);
+  const removeDependency = new RemoveDependency(featureRepository);
+  const getRoadmap = new GetRoadmap(featureRepository, sprintRepository);
+  const listNotifications = new ListNotifications(notificationRepository);
+  const markNotificationRead = new MarkNotificationRead(notificationRepository);
+  const getMetrics = new GetMetrics(featureRepository);
   const createMilestone = new CreateMilestone(milestoneRepository);
   const listMilestones = new ListMilestones(milestoneRepository, featureRepository);
   const assignToMilestone = new AssignFeatureToMilestone(milestoneRepository, featureRepository);
@@ -80,14 +124,20 @@ export function createApp({
   // Express 5 encaminha para o middleware de erros as exceções dos handlers async.
 
   // Ecrãs "Criar conta" e "Entrar": põem o token num cookie e devolvem o utilizador (sem a palavra-passe).
-  app.post('/api/auth/register', async (req, res) => {
-    const user = await registerUser.execute(req.body ?? {});
+  app.post('/api/auth/register', limitRegister, async (req, res) => {
+    // O perfil pedido é ignorado: quem cria a conta é sempre Cliente. Os outros perfis são atribuídos pela equipa.
+    const user = await registerUser.execute({ ...req.body, role: Role.CUSTOMER });
     res.status(201).json(startSession(res, user, req.body?.remember));
   });
 
-  app.post('/api/auth/login', async (req, res) => {
+  app.post('/api/auth/login', limitLogin, async (req, res) => {
     const user = await loginUser.execute(req.body ?? {});
     res.json(startSession(res, user, req.body?.remember));
+  });
+
+  // Quem é o utilizador da sessão deste browser: o ecrã confirma que ainda é o que mostra (o cookie é partilhado entre separadores).
+  app.get('/api/auth/me', auth, (req, res) => {
+    res.json({ user: { id: req.user.sub, name: req.user.name, role: req.user.role } });
   });
 
   // "Sair": anula o token no servidor (uma cópia deixa de funcionar) e manda o browser apagar o cookie,
@@ -105,7 +155,7 @@ export function createApp({
 
   // Lista de pedidos com votos (US5) e backlog.
   app.get('/api/features', auth, async (req, res) => {
-    res.json(await listFeatures.execute({ userId: req.user.sub }));
+    res.json(await listFeatures.execute({ userId: req.user.sub, role: req.user.role }));
   });
 
   // UC1 / US2: só o Customer submete. ?confirm=true avança apesar do aviso de duplicado.
@@ -125,6 +175,21 @@ export function createApp({
   // Aprovar ou rejeitar um pedido em análise: só a Product Owner.
   app.patch('/api/features/:id/status', auth, requireRole(Role.PRODUCT_OWNER), async (req, res) => {
     res.json(await reviewFeature.execute({ featureId: uuidParam(req.params.id), status: req.body?.status, reason: req.body?.reason }));
+  });
+
+  // O developer começa e conclui pedidos aprovados; as datas alimentam as métricas (US6).
+  app.patch('/api/features/:id/progress', auth, requireRole(Role.SOFTWARE_DEVELOPER), async (req, res) => {
+    res.json(await advanceFeature.execute({ featureId: uuidParam(req.params.id), status: req.body?.status, userId: req.user.sub }));
+  });
+
+  // US1 CA3: a Product Owner fixa a prioridade de um pedido à mão.
+  app.patch('/api/features/:id/priority', auth, requireRole(Role.PRODUCT_OWNER), async (req, res) => {
+    res.json(await setManualPriority.execute({ featureId: uuidParam(req.params.id), priorityScore: req.body?.priorityScore, userId: req.user.sub }));
+  });
+
+  // UC6 / US6: Lead Time e Cycle Time, só para o Scrum Master.
+  app.get('/api/metrics', auth, requireRole(Role.SCRUM_MASTER), async (req, res) => {
+    res.json(await getMetrics.execute());
   });
 
   // UC2 / US1: só a Product Owner aciona a priorização por IA.
@@ -164,13 +229,63 @@ export function createApp({
     res.status(201).json(comment);
   });
 
+  // US3: sprints, equipas e atribuição (a PO planeia; a equipa consulta).
+  const STAFF = [Role.PRODUCT_OWNER, Role.SOFTWARE_DEVELOPER, Role.SCRUM_MASTER];
+  app.get('/api/sprints', auth, requireRole(...STAFF), async (req, res) => {
+    res.json(await listSprints.execute());
+  });
+  app.post('/api/sprints', auth, requireRole(Role.PRODUCT_OWNER), async (req, res) => {
+    res.status(201).json(await createSprint.execute(req.body));
+  });
+  app.get('/api/teams', auth, requireRole(...STAFF), async (req, res) => {
+    res.json(await listTeams.execute({ sprintId: isUuid(req.query.sprintId) ? req.query.sprintId : undefined }));
+  });
+  app.post('/api/teams', auth, requireRole(Role.PRODUCT_OWNER), async (req, res) => {
+    res.status(201).json(await createTeam.execute(req.body));
+  });
+  app.get('/api/developers', auth, requireRole(Role.PRODUCT_OWNER), async (req, res) => {
+    res.json(await listDevelopers.execute());
+  });
+  app.post('/api/features/:id/assignment', auth, requireRole(Role.PRODUCT_OWNER), async (req, res) => {
+    const { teamId, sprintId, assigneeId } = req.body ?? {};
+    const fields = {};
+    if (!isUuid(teamId)) fields.teamId = 'obrigatória';
+    if (!isUuid(sprintId)) fields.sprintId = 'obrigatório';
+    if (Object.keys(fields).length) throw new ValidationError(fields);
+    res.json(await assignToTeam.execute({ featureId: uuidParam(req.params.id), teamId, sprintId, assigneeId: assigneeId ?? null }));
+  });
+
+  // US4: dependências e Roadmap (a PO e os developers ligam os pedidos; a equipa consulta).
+  app.post('/api/features/:id/dependencies', auth, requireRole(Role.PRODUCT_OWNER, Role.SOFTWARE_DEVELOPER), async (req, res) => {
+    const dependsOnId = req.body?.dependsOnId;
+    if (!isUuid(dependsOnId)) throw new ValidationError({ dependsOnId: 'obrigatório' });
+    await addDependency.execute({ featureId: uuidParam(req.params.id), dependsOnId });
+    res.status(201).json({ featureId: req.params.id, dependsOnId });
+  });
+  app.delete('/api/features/:id/dependencies/:dependsOnId', auth, requireRole(Role.PRODUCT_OWNER, Role.SOFTWARE_DEVELOPER), async (req, res) => {
+    await removeDependency.execute({ featureId: uuidParam(req.params.id), dependsOnId: uuidParam(req.params.dependsOnId) });
+    res.status(204).end();
+  });
+  app.get('/api/roadmap', auth, requireRole(...STAFF), async (req, res) => {
+    res.json(await getRoadmap.execute({ sprintId: isUuid(req.query.sprintId) ? req.query.sprintId : undefined }));
+  });
+
+  // Notificações do próprio utilizador.
+  app.get('/api/notifications', auth, requireRole(...STAFF), async (req, res) => {
+    res.json(await listNotifications.execute({ userId: req.user.sub }));
+  });
+  app.post('/api/notifications/:id/read', auth, requireRole(...STAFF), async (req, res) => {
+    await markNotificationRead.execute({ id: uuidParam(req.params.id), userId: req.user.sub });
+    res.status(204).end();
+  });
+
   if (enableDevTokens) {
     app.get('/api/dev/token', (req, res) => {
       const { role, user } = req.query;
       if (!Object.values(Role).includes(role)) return res.status(400).json({ error: 'ROLE_INVALID' });
       if (user !== undefined && !DEV_USER.test(user)) return res.status(400).json({ error: 'USER_INVALID' });
       const sub = `dev-${user ?? role.toLowerCase()}`;
-      res.json({ token: jwt.sign({ sub, role }, jwtSecret, { expiresIn: '8h' }), sub, role });
+      res.json({ token: jwt.sign({ sub, role }, jwtSecret, { expiresIn: '8h', jwtid: randomUUID() }), sub, role });
     });
   }
 
@@ -181,6 +296,10 @@ export function createApp({
     if (err instanceof InvalidStateError) return res.status(409).json({ error: 'INVALID_STATE', message: err.message });
     if (err instanceof EmailTakenError) return res.status(409).json({ error: 'EMAIL_TAKEN', message: err.message });
     if (err instanceof InvalidCredentialsError) return res.status(401).json({ error: 'INVALID_CREDENTIALS', message: err.message });
+    if (err instanceof ForbiddenError) return res.status(403).json({ error: 'FORBIDDEN', message: err.message });
+    if (err instanceof CapacityExceededError) {
+      return res.status(409).json({ error: 'CAPACITY_EXCEEDED', message: err.message, used: err.used, capacity: err.capacity, needed: err.needed });
+    }
     if (err instanceof NotFoundError) return res.status(404).json({ error: 'NOT_FOUND' });
     if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'BAD_JSON' });
     console.error(err);

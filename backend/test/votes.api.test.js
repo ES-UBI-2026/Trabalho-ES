@@ -61,6 +61,7 @@ test('depois de rejeitado, votar devolve 409 e o contador não muda', async () =
   assert.equal(res.status, 409);
   assert.equal((await res.json()).error, 'INVALID_STATE');
 
-  const list = await (await app.call('GET', '/api/features', { tk: rui() })).json();
+  const list = await (await app.call('GET', '/api/features', { tk: token(Role.PRODUCT_OWNER) })).json();
   assert.equal(list.find((f) => f.id === id).votes, 0);
+  assert.equal((await (await app.call('GET', '/api/features', { tk: rui() })).json()).some((f) => f.id === id), false); // o rejeitado já não aparece aos clientes
 });

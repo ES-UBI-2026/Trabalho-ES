@@ -10,7 +10,13 @@ export const sessionToken = (res) => /roadflow_token=([^;]+)/.exec(res.headers.g
 // Arranca a API numa porta livre, com repositório em memória.
 export async function startApp(options = {}) {
   const featureRepository = options.featureRepository ?? new InMemoryFeatureRepository();
-  const server = createApp({ featureRepository, jwtSecret: SECRET, ...options }).listen(0);
+  const server = createApp({
+    featureRepository,
+    jwtSecret: SECRET,
+    allowUnrevocableTokens: true, // os testes assinam tokens à mão
+    rateLimits: { login: { windowMs: 1000, max: 1e6 }, register: { windowMs: 1000, max: 1e6 } },
+    ...options,
+  }).listen(0);
   await new Promise((resolve) => server.once('listening', resolve));
   const base = `http://localhost:${server.address().port}`;
 

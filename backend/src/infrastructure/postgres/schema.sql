@@ -69,8 +69,57 @@ CREATE TABLE IF NOT EXISTS users (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS users_email_key ON users (lower(email));
 
+-- Ajuste manual da prioridade (US1 CA3): a pontuação fixada pela PO e o registo de cada ajuste, para o feedback da IA.
+ALTER TABLE features ADD COLUMN IF NOT EXISTS manual_priority BOOLEAN NOT NULL DEFAULT false;
+CREATE TABLE IF NOT EXISTS priority_adjustments (
+  id SERIAL PRIMARY KEY,
+  feature_id UUID NOT NULL REFERENCES features(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL,
+  previous_score INT NOT NULL,
+  new_score INT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 -- Tokens anulados pelo "Sair" (apagam-se depois de expirarem).
 CREATE TABLE IF NOT EXISTS revoked_tokens (
   jti TEXT PRIMARY KEY,
   expires_at TIMESTAMPTZ NOT NULL
 );
+
+-- Equipas, sprints, atribuição (US3), dependências (US4) e notificações.
+CREATE TABLE IF NOT EXISTS teams (
+  id UUID PRIMARY KEY,
+  name VARCHAR(60) NOT NULL,
+  capacity_points INT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS team_members (
+  team_id UUID NOT NULL REFERENCES teams(id) ON DELETE CASCADE,
+  user_id TEXT NOT NULL,
+  PRIMARY KEY (team_id, user_id)
+);
+CREATE TABLE IF NOT EXISTS sprints (
+  id UUID PRIMARY KEY,
+  name VARCHAR(60) NOT NULL,
+  starts_on DATE NOT NULL,
+  ends_on DATE NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+ALTER TABLE features ADD COLUMN IF NOT EXISTS team_id UUID REFERENCES teams(id) ON DELETE SET NULL;
+ALTER TABLE features ADD COLUMN IF NOT EXISTS sprint_id UUID REFERENCES sprints(id) ON DELETE SET NULL;
+ALTER TABLE features ADD COLUMN IF NOT EXISTS assignee_id TEXT;
+CREATE TABLE IF NOT EXISTS feature_dependencies (
+  feature_id UUID NOT NULL REFERENCES features(id) ON DELETE CASCADE,
+  depends_on_id UUID NOT NULL REFERENCES features(id) ON DELETE CASCADE,
+  PRIMARY KEY (feature_id, depends_on_id),
+  CHECK (feature_id <> depends_on_id)
+);
+CREATE TABLE IF NOT EXISTS notifications (
+  id UUID PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  feature_id UUID REFERENCES features(id) ON DELETE SET NULL,
+  message TEXT NOT NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  read_at TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS notifications_user_idx ON notifications (user_id, created_at DESC);

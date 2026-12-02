@@ -18,6 +18,14 @@ export class PostgresSprintRepository {
     return rows.map(toSprint);
   }
 
+  async update(s) {
+    await this.pool.query('UPDATE sprints SET name = $2, starts_on = $3, ends_on = $4 WHERE id = $1', [s.id, s.name, s.startsOn, s.endsOn]);
+  }
+
+  async remove(id) {
+    await this.pool.query('DELETE FROM sprints WHERE id = $1', [id]);
+  }
+
   async findById(id) {
     const { rows } = await this.pool.query(`${SELECT} WHERE id = $1`, [id]);
     return rows[0] ? toSprint(rows[0]) : null;

@@ -8,7 +8,7 @@ import { PrioritizeBacklogAI } from '../usecases/PrioritizeBacklogAI.js';
 import { ReviewFeature } from '../usecases/ReviewFeature.js';
 import { AdvanceFeature } from '../usecases/AdvanceFeature.js';
 import { SetManualPriority } from '../usecases/SetManualPriority.js';
-import { CreateSprint, CreateTeam, ListDevelopers, ListSprints, ListTeams } from '../usecases/Teams.js';
+import { CreateSprint, CreateTeam, DeleteSprint, DeleteTeam, ListDevelopers, ListSprints, ListTeams, UpdateSprint, UpdateTeam } from '../usecases/Teams.js';
 import { AssignFeatureToTeam } from '../usecases/AssignFeatureToTeam.js';
 import { UnassignFeature } from '../usecases/UnassignFeature.js';
 import { UpdateFeatureDetails } from '../usecases/FeatureDetails.js';
@@ -117,6 +117,10 @@ export function createApp({
   const unassignFeature = new UnassignFeature({ featureRepository, notifier });
   const updateDetails = new UpdateFeatureDetails(featureRepository);
   const createSprint = new CreateSprint(sprintRepository);
+  const updateSprint = new UpdateSprint(sprintRepository);
+  const deleteSprint = new DeleteSprint(sprintRepository, featureRepository);
+  const updateTeam = new UpdateTeam(teamRepository, userRepository, featureRepository);
+  const deleteTeam = new DeleteTeam(teamRepository, featureRepository);
   const listSprints = new ListSprints(sprintRepository);
   const createTeam = new CreateTeam(teamRepository, userRepository);
   const listTeams = new ListTeams(teamRepository, userRepository, featureRepository);
@@ -264,6 +268,20 @@ export function createApp({
   });
   app.post('/api/sprints', auth, requireRole(Role.PRODUCT_OWNER), async (req, res) => {
     res.status(201).json(await createSprint.execute(req.body));
+  });
+  app.put('/api/sprints/:id', auth, requireRole(Role.PRODUCT_OWNER), async (req, res) => {
+    res.json(await updateSprint.execute({ ...req.body, id: uuidParam(req.params.id) }));
+  });
+  app.delete('/api/sprints/:id', auth, requireRole(Role.PRODUCT_OWNER), async (req, res) => {
+    await deleteSprint.execute({ id: uuidParam(req.params.id) });
+    res.status(204).end();
+  });
+  app.put('/api/teams/:id', auth, requireRole(Role.PRODUCT_OWNER), async (req, res) => {
+    res.json(await updateTeam.execute({ ...req.body, id: uuidParam(req.params.id) }));
+  });
+  app.delete('/api/teams/:id', auth, requireRole(Role.PRODUCT_OWNER), async (req, res) => {
+    await deleteTeam.execute({ id: uuidParam(req.params.id) });
+    res.status(204).end();
   });
   app.get('/api/teams', auth, requireRole(...STAFF), async (req, res) => {
     res.json(await listTeams.execute({ sprintId: isUuid(req.query.sprintId) ? req.query.sprintId : undefined }));

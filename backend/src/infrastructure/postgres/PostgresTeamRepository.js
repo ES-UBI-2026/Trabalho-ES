@@ -24,6 +24,26 @@ export class PostgresTeamRepository {
     return team;
   }
 
+  async update(team) {
+    const client = await this.pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('UPDATE teams SET name = $2, capacity_points = $3 WHERE id = $1', [team.id, team.name, team.capacityPoints]);
+      await client.query('DELETE FROM team_members WHERE team_id = $1', [team.id]);
+      for (const userId of team.memberIds) await client.query('INSERT INTO team_members (team_id, user_id) VALUES ($1, $2)', [team.id, userId]);
+      await client.query('COMMIT');
+    } catch (err) {
+      await client.query('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
+  async remove(id) {
+    await this.pool.query('DELETE FROM teams WHERE id = $1', [id]);
+  }
+
   async list() {
     const { rows } = await this.pool.query(`${SELECT} GROUP BY t.id ORDER BY t.name`);
     return rows.map(toTeam);

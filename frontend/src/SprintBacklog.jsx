@@ -5,24 +5,29 @@ import { useFeatures, useList } from './useFeatures.js';
 const FIELD = { name: 'Nome', startsOn: 'Início', endsOn: 'Fim', capacityPoints: 'Capacidade', memberIds: 'Developers' };
 const problems = (fields) => Object.entries(fields ?? {}).map(([f, m]) => `${FIELD[f] ?? f}: ${m}`).join('. ');
 
-function SprintForm({ onCreate }) {
-  const [form, setForm] = useState({ name: '', startsOn: '', endsOn: '' });
+function SprintForm({ initial, title = 'Novo sprint', submitLabel = 'Criar sprint', onSubmit, onCancel }) {
+  const [form, setForm] = useState(initial ?? { name: '', startsOn: '', endsOn: '' });
   const [error, setError] = useState(null);
   const set = (field) => (e) => setForm((f) => ({ ...f, [field]: e.target.value }));
   async function submit(e) {
     e.preventDefault();
     setError(null);
-    const message = await onCreate(form);
+    const message = await onSubmit(form);
     if (message) setError(message);
   }
   return (
-    <form className="inline-form" onSubmit={submit} noValidate aria-label="Novo sprint">
+    <form className="inline-form" onSubmit={submit} noValidate aria-label={title}>
       <input aria-label="Nome do sprint" placeholder="Nome (ex.: Sprint 5)" value={form.name} onChange={set('name')} />
       <input aria-label="Início do sprint" type="date" value={form.startsOn} onChange={set('startsOn')} />
       <input aria-label="Fim do sprint" type="date" value={form.endsOn} onChange={set('endsOn')} />
       <button type="submit" className="small primary">
-        Criar sprint
+        {submitLabel}
       </button>
+      {onCancel && (
+        <button type="button" className="small" onClick={onCancel}>
+          Cancelar
+        </button>
+      )}
       {error && (
         <p className="error" role="alert">
           {error}
@@ -32,18 +37,18 @@ function SprintForm({ onCreate }) {
   );
 }
 
-function TeamForm({ developers, onCreate }) {
-  const [form, setForm] = useState({ name: '', capacityPoints: '', memberIds: [] });
+function TeamForm({ developers, initial, title = 'Nova equipa', submitLabel = 'Criar equipa', onSubmit, onCancel }) {
+  const [form, setForm] = useState(initial ?? { name: '', capacityPoints: '', memberIds: [] });
   const [error, setError] = useState(null);
   const toggle = (id) => setForm((f) => ({ ...f, memberIds: f.memberIds.includes(id) ? f.memberIds.filter((m) => m !== id) : [...f.memberIds, id] }));
   async function submit(e) {
     e.preventDefault();
     setError(null);
-    const message = await onCreate({ name: form.name, capacityPoints: Number(form.capacityPoints), memberIds: form.memberIds });
+    const message = await onSubmit({ name: form.name, capacityPoints: Number(form.capacityPoints), memberIds: form.memberIds });
     if (message) setError(message);
   }
   return (
-    <form className="inline-form" onSubmit={submit} noValidate aria-label="Nova equipa">
+    <form className="inline-form" onSubmit={submit} noValidate aria-label={title}>
       <input aria-label="Nome da equipa" placeholder="Nome da equipa" value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} />
       <input
         aria-label="Capacidade da equipa em pontos"
@@ -66,8 +71,13 @@ function TeamForm({ developers, onCreate }) {
         </div>
       </fieldset>
       <button type="submit" className="small primary">
-        Criar equipa
+        {submitLabel}
       </button>
+      {onCancel && (
+        <button type="button" className="small" onClick={onCancel}>
+          Cancelar
+        </button>
+      )}
       {error && (
         <p className="error" role="alert">
           {error}
@@ -131,11 +141,12 @@ export default function SprintBacklog({ api }) {
   const features = useFeatures(api);
   const [chosen, setChosen] = useState(null);
   const [notice, setNotice] = useState(null);
-  const [form, setForm] = useState(null); // 'sprint' | 'team'
+  const [form, setForm] = useState(null); // 'sprint' | 'team' | 'edit-sprint' | { team: id } (a equipa a editar)
 
   const sprintId = chosen ?? sprints.items?.at(-1)?.id ?? null;
   // As equipas dependem do sprint escolhido: enquanto os sprints não chegam, o pedido fica à espera (e não se faz um pedido a mais).
   const sprintsLoaded = sprints.items !== null;
+  const currentSprint = sprints.items?.find((s) => s.id === sprintId);
   const fetchTeams = useCallback(() => (sprintsLoaded ? api.listTeams(sprintId) : new Promise(() => {})), [api, sprintId, sprintsLoaded]);
   const teams = useList(fetchTeams);
 
@@ -148,6 +159,60 @@ export default function SprintBacklog({ api }) {
       return null;
     }
     return status === 400 ? problems(body?.fields) : 'Não foi possível criar o sprint. Tente novamente.';
+  }
+
+  async function editSprint(data) {
+    const { status, body } = await api.updateSprint(sprintId, data);
+    if (status === 200) {
+      sprints.setItems((list) => list.map((s) => (s.id === body.id ? body : s)));
+      setForm(null);
+      return null;
+    }
+    return status === 400 ? problems(body?.fields) : 'Não foi possível guardar o sprint. Tente novamente.';
+  }
+
+  async function deleteSprint(sprint) {
+    setNotice(null);
+    if (!window.confirm(`Apagar o sprint "${sprint.name}"?`)) return;
+    try {
+      const { status, body } = await api.deleteSprint(sprint.id);
+      if (status === 204) {
+        sprints.setItems((list) => list.filter((s) => s.id !== sprint.id));
+        setChosen(null);
+        setNotice({ kind: 'ok', text: `Sprint "${sprint.name}" apagado.` });
+      } else {
+        setNotice({ kind: 'error', text: status === 409 ? body?.message : 'Não foi possível apagar o sprint. Tente novamente.' });
+      }
+    } catch {
+      setNotice({ kind: 'error', text: 'Não foi possível apagar o sprint. Tente novamente.' });
+    }
+  }
+
+  async function editTeam(id, data) {
+    const { status, body } = await api.updateTeam(id, data);
+    if (status === 200) {
+      teams.reload();
+      setForm(null);
+      return null;
+    }
+    if (status === 409) return body?.message;
+    return status === 400 ? problems(body?.fields) : 'Não foi possível guardar a equipa. Tente novamente.';
+  }
+
+  async function deleteTeam(team) {
+    setNotice(null);
+    if (!window.confirm(`Apagar a equipa "${team.name}"?`)) return;
+    try {
+      const { status, body } = await api.deleteTeam(team.id);
+      if (status === 204) {
+        teams.setItems((list) => list.filter((x) => x.id !== team.id));
+        setNotice({ kind: 'ok', text: `Equipa "${team.name}" apagada.` });
+      } else {
+        setNotice({ kind: 'error', text: status === 409 ? body?.message : 'Não foi possível apagar a equipa. Tente novamente.' });
+      }
+    } catch {
+      setNotice({ kind: 'error', text: 'Não foi possível apagar a equipa. Tente novamente.' });
+    }
   }
 
   async function createTeam(data) {
@@ -235,8 +300,8 @@ export default function SprintBacklog({ api }) {
         </div>
       </div>
 
-      {form === 'sprint' && <SprintForm onCreate={createSprint} />}
-      {form === 'team' && <TeamForm developers={developers.items} onCreate={createTeam} />}
+      {form === 'sprint' && <SprintForm onSubmit={createSprint} />}
+      {form === 'team' && <TeamForm developers={developers.items} onSubmit={createTeam} />}
 
       {sprints.items.length === 0 ? (
         <div className="state">
@@ -254,7 +319,27 @@ export default function SprintBacklog({ api }) {
                 </option>
               ))}
             </select>
+            {currentSprint && (
+              <span className="row">
+                <button type="button" className="small" aria-label={`Editar o sprint ${currentSprint.name}`} onClick={() => setForm('edit-sprint')}>
+                  Editar
+                </button>
+                <button type="button" className="small" aria-label={`Apagar o sprint ${currentSprint.name}`} onClick={() => deleteSprint(currentSprint)}>
+                  Apagar
+                </button>
+              </span>
+            )}
           </div>
+          {form === 'edit-sprint' && currentSprint && (
+            <SprintForm
+              key={currentSprint.id}
+              title="Editar sprint"
+              submitLabel="Guardar sprint"
+              initial={{ name: currentSprint.name, startsOn: currentSprint.startsOn, endsOn: currentSprint.endsOn }}
+              onSubmit={editSprint}
+              onCancel={() => setForm(null)}
+            />
+          )}
 
           {notice && (
             <p className={`notice ${notice.kind === 'ok' ? 'ok' : 'bad'}`} role={notice.kind === 'error' ? 'alert' : 'status'}>
@@ -271,6 +356,17 @@ export default function SprintBacklog({ api }) {
             <ul className="cards">
               {teamList.map((t) => (
                 <li key={t.id} className="card">
+                  {form?.team === t.id ? (
+                    <TeamForm
+                      title={`Editar equipa ${t.name}`}
+                      submitLabel="Guardar equipa"
+                      developers={developers.items}
+                      initial={{ name: t.name, capacityPoints: t.capacityPoints, memberIds: t.members.map((m) => m.id) }}
+                      onSubmit={(data) => editTeam(t.id, data)}
+                      onCancel={() => setForm(null)}
+                    />
+                  ) : (
+                    <>
                   <strong>{t.name}</strong>
                   <span className="muted">{t.members.map((m) => m.name).join(', ')}</span>
                   <div className="bar" aria-hidden="true">
@@ -279,6 +375,16 @@ export default function SprintBacklog({ api }) {
                   <span>
                     {t.usedPoints} de {t.capacityPoints} pontos
                   </span>
+                  <span className="row">
+                    <button type="button" className="small" aria-label={`Editar a equipa ${t.name}`} onClick={() => setForm({ team: t.id })}>
+                      Editar
+                    </button>
+                    <button type="button" className="small" aria-label={`Apagar a equipa ${t.name}`} onClick={() => deleteTeam(t)}>
+                      Apagar
+                    </button>
+                  </span>
+                    </>
+                  )}
                 </li>
               ))}
             </ul>

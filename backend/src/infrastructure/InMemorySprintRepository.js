@@ -11,6 +11,14 @@ export class InMemorySprintRepository {
     return [...this.#sprints.values()].map((s) => ({ ...s })).sort((a, b) => a.startsOn.localeCompare(b.startsOn) || a.createdAt - b.createdAt);
   }
 
+  async update(sprint) {
+    if (this.#sprints.has(sprint.id)) this.#sprints.set(sprint.id, { ...sprint });
+  }
+
+  async remove(id) {
+    this.#sprints.delete(id);
+  }
+
   async findById(id) {
     const s = this.#sprints.get(id);
     return s ? { ...s } : null;

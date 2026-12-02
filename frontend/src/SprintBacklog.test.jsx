@@ -143,3 +143,78 @@ test('desatribuir: se o pedido já não está em desenvolvimento, avisa para rec
   await user.click(screen.getByRole('button', { name: 'Desatribuir Em curso' }));
   expect(await screen.findByText(/já não está em desenvolvimento/)).toBeTruthy();
 });
+
+test('editar o sprint: abre o formulário com os valores, guarda e mostra o novo nome', async () => {
+  const updateSprint = vi.fn().mockResolvedValue({ status: 200, body: { ...sprint, name: 'Sprint 5B', endsOn: '2026-12-20' } });
+  const user = userEvent.setup();
+  render(<SprintBacklog api={apiWith({ updateSprint })} />);
+
+  await user.click(await screen.findByRole('button', { name: 'Editar o sprint Sprint 5' }));
+  const name = screen.getByLabelText('Nome do sprint');
+  expect(name.value).toBe('Sprint 5');
+  await user.clear(name);
+  await user.type(name, 'Sprint 5B');
+  fireEvent.change(screen.getByLabelText('Fim do sprint'), { target: { value: '2026-12-20' } });
+  await user.click(screen.getByRole('button', { name: 'Guardar sprint' }));
+
+  expect(updateSprint).toHaveBeenCalledWith('s1', { name: 'Sprint 5B', startsOn: '2026-12-01', endsOn: '2026-12-20' });
+  expect(await screen.findByText('Sprint 5B (2026-12-01 a 2026-12-20)')).toBeTruthy();
+  expect(screen.queryByRole('form', { name: 'Editar sprint' })).toBeNull();
+});
+
+test('apagar o sprint pede confirmação; se tiver pedidos atribuídos mostra a mensagem do servidor', async () => {
+  const deleteSprint = vi
+    .fn()
+    .mockResolvedValueOnce({ status: 409, body: { error: 'INVALID_STATE', message: 'Este sprint tem pedidos atribuídos: desatribua-os primeiro' } })
+    .mockResolvedValueOnce({ status: 204, body: null });
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValue(true);
+  const user = userEvent.setup();
+  render(<SprintBacklog api={apiWith({ deleteSprint })} />);
+
+  const button = await screen.findByRole('button', { name: 'Apagar o sprint Sprint 5' });
+  await user.click(button); // "Cancelar" na confirmação
+  expect(deleteSprint).not.toHaveBeenCalled();
+  await user.click(button);
+  expect(await screen.findByText(/desatribua-os primeiro/)).toBeTruthy();
+  await user.click(button);
+  expect(await screen.findByText('Ainda não há sprints.')).toBeTruthy();
+  confirm.mockRestore();
+});
+
+test('editar a equipa: guarda os novos valores e recarrega; um 409 mostra a razão no formulário', async () => {
+  const updateTeam = vi
+    .fn()
+    .mockResolvedValueOnce({ status: 409, body: { error: 'INVALID_STATE', message: 'A capacidade não pode ser inferior aos 3 pontos que a equipa já tem num sprint' } })
+    .mockResolvedValueOnce({ status: 200, body: { ...team, capacityPoints: 12 } });
+  const user = userEvent.setup();
+  const api = apiWith({ updateTeam });
+  render(<SprintBacklog api={api} />);
+
+  await user.click(await screen.findByRole('button', { name: 'Editar a equipa Alfa' }));
+  const capacity = screen.getByLabelText('Capacidade da equipa em pontos');
+  expect(capacity.value).toBe('8');
+  await user.clear(capacity);
+  await user.type(capacity, '2');
+  await user.click(screen.getByRole('button', { name: 'Guardar equipa' }));
+  expect(await screen.findByText(/inferior aos 3 pontos/)).toBeTruthy();
+
+  await user.clear(capacity);
+  await user.type(capacity, '12');
+  await user.click(screen.getByRole('button', { name: 'Guardar equipa' }));
+  expect(updateTeam).toHaveBeenLastCalledWith('t1', { name: 'Alfa', capacityPoints: 12, memberIds: ['d1'] });
+  await vi.waitFor(() => expect(api.listTeams).toHaveBeenCalledTimes(2)); // recarregou as equipas
+  expect(screen.queryByRole('button', { name: 'Guardar equipa' })).toBeNull();
+});
+
+test('apagar a equipa pede confirmação e tira-a da lista', async () => {
+  const deleteTeam = vi.fn().mockResolvedValue({ status: 204, body: null });
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true);
+  const user = userEvent.setup();
+  render(<SprintBacklog api={apiWith({ deleteTeam })} />);
+
+  await user.click(await screen.findByRole('button', { name: 'Apagar a equipa Alfa' }));
+  expect(deleteTeam).toHaveBeenCalledWith('t1');
+  expect(await screen.findByText(/Equipa "Alfa" apagada/)).toBeTruthy();
+  expect(screen.queryByText('3 de 8 pontos')).toBeNull();
+  confirm.mockRestore();
+});

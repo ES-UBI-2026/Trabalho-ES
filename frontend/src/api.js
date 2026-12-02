@@ -34,6 +34,11 @@ export const makeApi = (onUnauthorized) => {
     createSprint: (data) => call('POST', '/api/sprints', data),
     listTeams: (sprintId) => call('GET', sprintId ? `/api/teams?sprintId=${sprintId}` : '/api/teams'),
     createTeam: (data) => call('POST', '/api/teams', data),
+    // Editar e apagar (a Product Owner): um sprint ou equipa com pedidos atribuídos não se apaga.
+    updateSprint: (id, data) => call('PUT', `/api/sprints/${id}`, data),
+    deleteSprint: (id) => call('DELETE', `/api/sprints/${id}`),
+    updateTeam: (id, data) => call('PUT', `/api/teams/${id}`, data),
+    deleteTeam: (id) => call('DELETE', `/api/teams/${id}`),
     listDevelopers: () => call('GET', '/api/developers'),
     unassignFeature: (id) => call('DELETE', `/api/features/${id}/assignment`),
     // M7: história, critérios e ligações do pedido.

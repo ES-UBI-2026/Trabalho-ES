@@ -1,3 +1,4 @@
+import AttachmentLink from './AttachmentLink.jsx';
 import { STATUS_LABEL } from './labels.js';
 import { timeAgo } from './time.js';
 import { useFeatures, useList } from './useFeatures.js';
@@ -44,6 +45,7 @@ export default function MyRequests({ api, onNew, now = new Date() }) {
               <div className="body">
                 <strong>{f.title}</strong>
                 <p className="muted">{detail(f)}</p>
+                <AttachmentLink feature={f} />
               </div>
               <span className={`status status-${f.status}`}>{STATUS_LABEL[f.status] ?? f.status}</span>
             </li>

@@ -108,3 +108,30 @@ test('uma falha do servidor mostra uma mensagem', async () => {
 
   expect(await screen.findByText('Não foi possível enviar o pedido. Tente novamente.')).toBeTruthy();
 });
+
+// US2 CA4: o ficheiro escolhido vai com o pedido, em base64.
+test('US2 CA4: o anexo escolhido é enviado com o pedido', async () => {
+  const user = userEvent.setup();
+  const api = { submitFeature: vi.fn().mockResolvedValue({ status: 201, body: {} }) };
+  render(<SubmitFeatureForm api={api} />);
+
+  await fill(user);
+  await user.upload(screen.getByLabelText(/Anexo/), new File(['olá'], 'nota.txt', { type: 'text/plain' }));
+  await user.click(screen.getByRole('button', { name: 'Submeter' }));
+
+  expect(api.submitFeature.mock.calls[0][0].attachment).toEqual({ name: 'nota.txt', type: 'text/plain', data: btoa('ol\xc3\xa1') });
+  expect(await screen.findByText('Obrigado! O seu pedido foi enviado.')).toBeTruthy();
+});
+
+test('US2 CA4: um tipo de ficheiro que não é aceite é recusado antes de enviar', async () => {
+  const user = userEvent.setup({ applyAccept: false });
+  const api = { submitFeature: vi.fn() };
+  render(<SubmitFeatureForm api={api} />);
+
+  await user.upload(screen.getByLabelText(/Anexo/), new File(['x'], 'a.exe', { type: 'application/x-msdownload' }));
+
+  expect((await screen.findByRole('alert')).textContent).toMatch(/só PNG, JPEG, PDF ou texto/);
+  await fill(user);
+  await user.click(screen.getByRole('button', { name: 'Submeter' }));
+  expect(api.submitFeature.mock.calls[0]?.[0].attachment).toBeUndefined();
+});

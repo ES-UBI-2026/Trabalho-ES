@@ -74,11 +74,13 @@ Formato: *Considerando / Se / Então*, como na versão do Sprint 2. O texto mant
 - Então o sistema exibe um aviso de possível duplicação
 - E permite ao utilizador escolher entre cancelar a submissão ou avançar na mesma
 
-**CA4 — Anexo de ficheiro ou imagem** *(por fazer)*
+**CA4 — Anexo de ficheiro ou imagem** *(implementado)*
 - Considerando que o Customer tem uma sessão ativa
 - E preencheu os campos obrigatórios do formulário
 - Se anexar um ficheiro ou imagem válida e submeter o pedido
 - Então o sistema guarda a funcionalidade com o respetivo anexo incluído para consulta futura
+
+> Aceita PNG, JPEG, PDF ou texto, um por pedido e até 2 MB. O servidor confirma o tipo pelo início do ficheiro (não confia no que o browser diz) e recusa o pedido inteiro se o anexo for inválido. O anexo guarda-se na base de dados; só a equipa e quem submeteu o pedido o descarregam, e sai sempre como descarga.
 
 ## US3 — Atribuição de funcionalidades (C3) *(implementado)*
 
@@ -260,7 +262,7 @@ Não tem história própria: faz parte do fluxo "Classificar Estado" do diagrama
 | História | Implementados | Por fazer |
 |---|---|---|
 | US1 | CA1, CA2 | CA3 |
-| US2 | CA1, CA2, CA3 | CA4 |
+| US2 | CA1, CA2, CA3, CA4 | — |
 | US3 | — | CA1, CA2, CA3 |
 | US4 | — | CA1, CA2 |
 | US5 | CA1, CA2, CA3 | — |

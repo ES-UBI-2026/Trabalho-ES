@@ -67,3 +67,13 @@ test('erro ao carregar permite tentar de novo', async () => {
   await user.click(await screen.findByRole('button', { name: 'Tentar novamente' }));
   expect(await screen.findByText('Modo escuro')).toBeTruthy();
 });
+
+test('mostra a ligação para o anexo do pedido', async () => {
+  const api = {
+    listFeatures: vi.fn().mockResolvedValue({ status: 200, body: [{ id: 'f1', title: 'Com anexo', status: 'EM_ANALISE', votes: 0, mine: true, createdAt: new Date().toISOString(), attachment: { name: 'ecra.png', type: 'image/png', size: 2048 } }] }),
+    listMilestones: vi.fn().mockResolvedValue({ status: 200, body: [] }),
+  };
+  render(<MyRequests api={api} />);
+  const link = await screen.findByRole('link', { name: 'ecra.png' });
+  expect(link.getAttribute('href')).toBe('/api/features/f1/attachment');
+});

@@ -46,7 +46,74 @@ const NEXT_ACTION = {
 
 // UC7 / US7 (M7): detalhe da funcionalidade, com o estado ao lado e os comentários.
 // shortcut: as menções com @ (US7 CA2) ainda não são tratadas; o texto fica como foi escrito.
-export default function FeatureComments({ api, feature, onBack, backLabel = 'Backlog', canAdvance = false, canLink = false, onChange, onOpenProfile }) {
+const EFFORTS = [1, 2, 3, 5, 8, 13];
+const IMPACT_BY_LEVEL = { Baixo: 'BAIXO', Médio: 'MEDIO', Alto: 'ALTO' };
+
+// A Product Owner corrige o impacto e o esforço que a IA estimou; a IA passa a respeitá-los.
+function EstimateEditor({ api, feature, onChange }) {
+  const savedImpact = IMPACT_BY_LEVEL[impactLevel(feature.impact)] ?? '';
+  const savedEffort = feature.effort == null ? '' : String(feature.effort);
+  const [impact, setImpact] = useState(savedImpact);
+  const [effort, setEffort] = useState(savedEffort);
+  const [state, setState] = useState(null); // null | 'saved' | 'failed'
+
+  async function save() {
+    setState(null);
+    try {
+      const { status, body } = await api.setEstimate(feature.id, Number(effort), impact);
+      if (status === 200) {
+        setState('saved');
+        onChange?.({ ...feature, ...body });
+      } else setState('failed');
+    } catch {
+      setState('failed');
+    }
+  }
+
+  return (
+    <>
+      <dt>
+        <label htmlFor="estimate-impact">Impacto</label>
+      </dt>
+      <dd>
+        <select id="estimate-impact" value={impact} onChange={(e) => setImpact(e.target.value)}>
+          {impact === '' && <option value="">—</option>}
+          <option value="BAIXO">Baixo</option>
+          <option value="MEDIO">Médio</option>
+          <option value="ALTO">Alto</option>
+        </select>
+      </dd>
+      <dt>
+        <label htmlFor="estimate-effort">Estimativa</label>
+      </dt>
+      <dd>
+        <select id="estimate-effort" value={effort} onChange={(e) => setEffort(e.target.value)}>
+          {effort === '' && <option value="">—</option>}
+          {EFFORTS.map((n) => (
+            <option key={n} value={n}>
+              {n} pts
+            </option>
+          ))}
+        </select>
+      </dd>
+      <dt />
+      <dd>
+        <button type="button" className="small" disabled={(impact === savedImpact && effort === savedEffort) || !impact || !effort} onClick={save}>
+          Guardar estimativa
+        </button>
+        {state === 'saved' && <span className="muted"> Guardado.</span>}
+        {state === 'failed' && (
+          <span className="error" role="alert">
+            {' '}
+            Não foi possível guardar.
+          </span>
+        )}
+      </dd>
+    </>
+  );
+}
+
+export default function FeatureComments({ api, feature, onBack, backLabel = 'Backlog', canAdvance = false, canLink = false, canEstimate = false, onChange, onOpenProfile }) {
   const fetchComments = useCallback(() => api.listComments(feature.id), [api, feature.id]);
   const { items, error, reload } = useList(fetchComments);
   const milestones = useList(api.listMilestones ?? NO_MILESTONES); // só para o nome da milestone; se falhar, mostra "—"
@@ -222,10 +289,16 @@ export default function FeatureComments({ api, feature, onBack, backLabel = 'Bac
             )}
             <dt>Votos</dt>
             <dd>{feature.votes ?? 0}</dd>
-            <dt>Impacto</dt>
-            <dd>{impactLevel(feature.impact)}</dd>
-            <dt>Estimativa</dt>
-            <dd>{feature.effort == null ? '—' : points(feature.effort)}</dd>
+            {canEstimate && (feature.status === 'EM_ANALISE' || feature.status === 'APROVADO') ? (
+              <EstimateEditor key={`${feature.impact}-${feature.effort}`} api={api} feature={feature} onChange={onChange} />
+            ) : (
+              <>
+                <dt>Impacto</dt>
+                <dd>{impactLevel(feature.impact)}</dd>
+                <dt>Estimativa</dt>
+                <dd>{feature.effort == null ? '—' : points(feature.effort)}</dd>
+              </>
+            )}
             <dt>Milestone</dt>
             <dd>{milestone?.title ?? '—'}</dd>
             <dt>Depende de</dt>

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { points } from './labels.js';
 import { useFeatures, useList } from './useFeatures.js';
+import Loading from './Loading.jsx';
 
 const MONTHS = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
 // "15 Dez", como no protótipo (a data vem como AAAA-MM-DD).
@@ -89,7 +90,7 @@ export default function Milestones({ api }) {
       </div>
     );
   }
-  if (milestones.items === null || features.items === null) return <p className="state">A carregar milestones…</p>;
+  if (milestones.items === null || features.items === null) return <Loading label="A carregar milestones…" />;
 
   const unassigned = features.items.filter((f) => f.status === 'APROVADO' && !f.milestoneId);
   const chosen = features.items.find((f) => f.id === selected);

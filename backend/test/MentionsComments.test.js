@@ -24,7 +24,7 @@ async function setup() {
   const f = createFeatureRequest({ title: 'Modo escuro', description: 'Tema', submitterId: helena.id });
   await features.add(f);
   const notifier = new Notifier(notifications, users, { send: async (m) => sent.push(m) });
-  return { f, tiago, sofia, helena, notifications, sent, add: new AddComment(comments, features, { users, notifier }), list: new ListComments(comments, features) };
+  return { f, tiago, sofia, helena, notifications, sent, features, add: new AddComment(comments, features, { users, notifier }), list: new ListComments(comments, features) };
 }
 
 test('US7 CA2: o comentário guarda quem foi mencionado e cada um recebe a notificação e o email', async () => {
@@ -58,4 +58,18 @@ test('uma menção a quem não existe não faz mal, e sem notificador o comentá
   assert.deepEqual((await add.execute({ featureId: f.id, authorId: sofia.id, text: 'olá @Ninguém' })).mentions, []);
   const plain = new AddComment(new InMemoryCommentRepository(), add.features);
   assert.deepEqual((await plain.execute({ featureId: f.id, authorId: sofia.id, text: '@Tiago Silva' })).mentions, []);
+});
+
+test('um comentário avisa o Administrador e o developer atribuído, mas não quem comentou nem quem já foi mencionado', async () => {
+  const { f, tiago, sofia, add, notifications, features } = await setup();
+  const admin = await new RegisterUser(add.users).execute({ name: 'Admin', email: 'admin@x.pt', password: 'umaPalavraPasse', role: 'ADMIN' });
+  await features.assignFeature(f.id, { teamId: 't', sprintId: 's', assigneeId: tiago.id, effort: 3, impact: 3 }, 'EM_ANALISE');
+
+  await add.execute({ featureId: f.id, authorId: sofia.id, authorName: sofia.name, text: 'Atenção a isto' });
+  assert.match((await notifications.listByUser(admin.id))[0].message, /Sofia Almeida comentou o pedido “Modo escuro”/);
+  assert.equal((await notifications.listByUser(tiago.id)).length, 1);
+  assert.equal((await notifications.listByUser(sofia.id)).length, 0);
+
+  await add.execute({ featureId: f.id, authorId: admin.id, authorName: admin.name, text: '@Administrador melhora isso' }); // o próprio autor
+  assert.equal((await notifications.listByUser(admin.id)).length, 1);
 });

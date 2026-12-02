@@ -71,3 +71,26 @@ test('US4 CA2: o filtro por sprint mostra só as tarefas do sprint e o que as bl
   assert.deepEqual(r.features.map((f) => f.id).sort(), [blocker, inSprint].sort());
   assert.deepEqual(r.dependencies, [{ featureId: inSprint, dependsOnId: blocker }]);
 });
+
+test('Roadmap por datas: cada pedido traz as datas e a milestone, e a resposta traz as milestones com a data de release', async () => {
+  const sprint = await json(await app.call('POST', '/api/sprints', { tk: po(), body: { name: 'Sprint datas', startsOn: '2026-12-01', endsOn: '2026-12-14' } }));
+  const team = await json(await app.call('POST', '/api/teams', { tk: po(), body: { name: 'Equipa datas', capacityPoints: 20, memberIds: [tiago.id] } }));
+  const milestone = await json(await app.call('POST', '/api/milestones', { tk: po(), body: { title: 'Release datas', releaseDate: '2026-12-20' } }));
+  const id = await approved('Pedido com datas');
+  await app.call('POST', `/api/milestones/${milestone.id}/features`, { tk: po(), body: { featureId: id } });
+  await app.call('POST', `/api/features/${id}/assignment`, { tk: po(), body: { teamId: team.id, sprintId: sprint.id, assigneeId: tiago.id } });
+
+  const r = await roadmap();
+  assert.ok(r.milestones.some((m) => m.id === milestone.id && m.title === 'Release datas' && m.releaseDate === '2026-12-20'));
+  assert.deepEqual(Object.keys(r.milestones[0]).sort(), ['id', 'releaseDate', 'title']);
+  const f = r.features.find((x) => x.id === id);
+  assert.equal(f.milestoneId, milestone.id);
+  assert.equal(f.sprintId, sprint.id);
+  assert.ok(f.startedAt); // começou ao ser atribuído
+  assert.equal(f.completedAt, null);
+  const s = r.sprints.find((x) => x.id === sprint.id);
+  assert.deepEqual([s.startsOn, s.endsOn], ['2026-12-01', '2026-12-14']);
+
+  await app.call('PATCH', `/api/features/${id}/progress`, { tk: dev(), body: { status: 'CONCLUIDA' } });
+  assert.ok((await roadmap()).features.find((x) => x.id === id).completedAt);
+});

@@ -8,6 +8,7 @@ const toUser = (r) => ({
   email: r.email,
   role: r.role,
   passwordHash: r.password_hash,
+  passwordChangedAt: r.password_changed_at ?? null,
   createdAt: r.created_at,
 });
 
@@ -47,6 +48,10 @@ export class PostgresUserRepository {
   async listAll() {
     const { rows } = await this.pool.query('SELECT * FROM users ORDER BY name');
     return rows.map(toUser);
+  }
+
+  async updatePassword(id, passwordHash) {
+    await this.pool.query('UPDATE users SET password_hash = $2, password_changed_at = now() WHERE id = $1', [id, passwordHash]);
   }
 
   async updateRole(id, role) {

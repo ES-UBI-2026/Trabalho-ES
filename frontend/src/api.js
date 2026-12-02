@@ -19,6 +19,9 @@ async function request(method, path, { body } = {}) {
 export const login = (data) => request('POST', '/api/auth/login', { body: data });
 export const register = (data) => request('POST', '/api/auth/register', { body: data });
 export const endSession = () => request('POST', '/api/auth/logout');
+// Recuperar a palavra-passe: o servidor responde sempre 202, exista a conta ou não; a ligação vai por email.
+export const forgotPassword = (email) => request('POST', '/api/auth/forgot-password', { body: { email } });
+export const resetPassword = (token, password) => request('POST', '/api/auth/reset-password', { body: { token, password } });
 
 // API do utilizador com sessão iniciada. Se o servidor recusar a sessão (expirou), chama onUnauthorized.
 export const makeApi = (onUnauthorized) => {
@@ -59,6 +62,8 @@ export const makeApi = (onUnauthorized) => {
     prioritizeBacklog: ({ apply = true } = {}) => call('POST', '/api/backlog/ai-prioritize', { apply }),
     // US1 CA3: a Product Owner fixa a prioridade de um pedido (1 a 100).
     setPriority: (id, priorityScore) => call('PATCH', `/api/features/${id}/priority`, { priorityScore }),
+    // A Product Owner corrige o esforço (1 a 13 pontos) e o impacto (BAIXO, MEDIO, ALTO).
+    setEstimate: (id, effort, impact) => call('PATCH', `/api/features/${id}/estimate`, { effort, impact }),
     setStatus: (id, status, reason) => call('PATCH', `/api/features/${id}/status`, reason ? { status, reason } : { status }),
     // O developer conclui o pedido que lhe foi atribuído (alimenta as métricas); o Scrum Master vê as métricas (US6).
     advanceFeature: (id, status) => call('PATCH', `/api/features/${id}/progress`, { status }),

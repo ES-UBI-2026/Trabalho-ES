@@ -24,6 +24,12 @@ export class InMemoryUserRepository {
     return [...this.#users.values()].map((u) => ({ ...u })).sort((a, b) => a.name.localeCompare(b.name));
   }
 
+  // Muda o hash e regista quando, para que as sessões iniciadas antes deixem de valer.
+  async updatePassword(id, passwordHash) {
+    const u = this.#users.get(id);
+    if (u) Object.assign(u, { passwordHash, passwordChangedAt: new Date() });
+  }
+
   async updateRole(id, role) {
     const u = this.#users.get(id);
     if (u) u.role = role;

@@ -90,3 +90,24 @@ test('criar conta continua a dar sempre Cliente, mesmo a pedir Administrador', a
   assert.equal(res.status, 201);
   assert.equal((await json(res)).user.role, Role.CUSTOMER);
 });
+
+test('o Administrador também submete pedidos e conclui qualquer pedido em desenvolvimento; um developer de fora continua sem poder', async () => {
+  const a = as(admin);
+  const dev = await new RegisterUser(users).execute({ name: 'Dev Atribuído', email: 'dev.atribuido@roadflow.pt', password: 'umaPalavraPasse', role: Role.SOFTWARE_DEVELOPER });
+  const submitted = await app.call('POST', '/api/features', { tk: a, body: { title: 'Pedido do próprio Administrador', description: 'D' } });
+  assert.equal(submitted.status, 201);
+  const { id } = await json(submitted);
+  const mine = (await json(await app.call('GET', '/api/features', { tk: a }))).find((f) => f.id === id);
+  assert.equal(mine.mine, true); // aparece em "Os meus pedidos"
+
+  await app.call('PATCH', `/api/features/${id}/status`, { tk: a, body: { status: 'APROVADO' } });
+  const team = await json(await app.call('POST', '/api/teams', { tk: a, body: { name: 'Equipa do Dev Atribuído', capacityPoints: 10, memberIds: [dev.id] } }));
+  const sprint = await json(await app.call('POST', '/api/sprints', { tk: a, body: { name: 'S', startsOn: '2026-12-01', endsOn: '2026-12-14' } }));
+  assert.equal((await app.call('POST', `/api/features/${id}/assignment`, { tk: a, body: { teamId: team.id, sprintId: sprint.id, assigneeId: dev.id } })).status, 200);
+
+  const conclude = (tk) => app.call('PATCH', `/api/features/${id}/progress`, { tk, body: { status: 'CONCLUIDA' } });
+  assert.equal((await conclude(as(tiago))).status, 403); // o Tiago não é o atribuído nem da equipa
+  const done = await conclude(a); // o Administrador conclui
+  assert.equal(done.status, 200);
+  assert.equal((await json(done)).status, 'CONCLUIDA');
+});

@@ -1,6 +1,8 @@
 import { useCallback, useState } from 'react';
 import { STATUS_LABEL } from './labels.js';
+import RoadmapTimeline from './RoadmapTimeline.jsx';
 import { useList } from './useFeatures.js';
+import Loading from './Loading.jsx';
 
 const COL_W = 230;
 const NODE_W = 196;
@@ -33,10 +35,11 @@ function edgePath(from, to) {
     : `M ${from.x} ${y1} C ${from.x - 40} ${y1}, ${to.x + NODE_W + 40} ${y2}, ${to.x + NODE_W} ${y2}`;
 }
 
-// UC4 / US4 (M4): Roadmap com as dependências. Uma seta liga o pedido de que se depende ao que depende dele;
+// UC4 / US4 (M4): Roadmap com as dependências, por datas (linha do tempo) ou por colunas de sprint. Uma seta liga o pedido de que se depende ao que depende dele;
 // destacam-se os pedidos que impedem outros de começar. O filtro por sprint mostra só as tarefas desse sprint (CA2).
 export default function Roadmap({ api }) {
   const [sprintId, setSprintId] = useState('');
+  const [view, setView] = useState('timeline'); // 'timeline' (por datas) ou 'sprints' (colunas)
   const fetchRoadmap = useCallback(() => api.getRoadmap(sprintId || undefined), [api, sprintId]);
   const { items: roadmap, error, reload } = useList(fetchRoadmap);
 
@@ -50,7 +53,7 @@ export default function Roadmap({ api }) {
       </div>
     );
   }
-  if (roadmap === null) return <p className="state">A carregar o Roadmap…</p>;
+  if (roadmap === null) return <Loading label="A carregar o Roadmap…" />;
 
   const { columns, pos, width, height } = layout(roadmap);
   const title = new Map(roadmap.features.map((f) => [f.id, f.title]));
@@ -68,6 +71,15 @@ export default function Roadmap({ api }) {
         </select>
       </div>
 
+      <div className="tabs" role="group" aria-label="Vista do Roadmap">
+        <button type="button" aria-pressed={view === 'timeline'} onClick={() => setView('timeline')}>
+          Linha do tempo
+        </button>
+        <button type="button" aria-pressed={view === 'sprints'} onClick={() => setView('sprints')}>
+          Por sprint
+        </button>
+      </div>
+
       {roadmap.features.length === 0 ? (
         <div className="state">
           <p>Ainda não há pedidos no Roadmap.</p>
@@ -77,8 +89,15 @@ export default function Roadmap({ api }) {
         <>
           <p className="legend">
             <span className="swatch blocking" /> impede outros de começar <span className="swatch blocked" /> bloqueado por outro pedido
+            {view === 'timeline' && (
+              <>
+                {' '}
+                <span className="swatch today" /> hoje <span className="swatch release" /> release
+              </>
+            )}
           </p>
-          <div className="roadmap">
+          {view === 'timeline' && <RoadmapTimeline roadmap={roadmap} sprintId={sprintId} />}
+          {view === 'sprints' && <div className="roadmap">
             <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Diagrama de dependências entre pedidos">
               <defs>
                 <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
@@ -106,7 +125,7 @@ export default function Roadmap({ api }) {
                 </g>
               ))}
             </svg>
-          </div>
+          </div>}
 
           <h3>Dependências</h3>
           {roadmap.dependencies.length === 0 ? (

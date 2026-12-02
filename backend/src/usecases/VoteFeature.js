@@ -15,6 +15,7 @@ export class VoteFeature {
     if (feature.status === FeatureStatus.REJEITADO) {
       throw new InvalidStateError('Pedidos rejeitados não aceitam votos');
     }
+    if (feature.submitterId === userId) throw new InvalidStateError('Não pode votar no seu próprio pedido');
     const alreadyVoted = await this.repo.hasVoted(featureId, userId);
     if (alreadyVoted) await this.repo.removeVote(featureId, userId);
     else await this.repo.addVote(featureId, userId);

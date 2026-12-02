@@ -19,13 +19,16 @@ export function authenticate(secret, revokedTokens, { allowUnrevocable = false, 
     const token = readToken(req);
     if (!token) return refuse(res);
     try {
-      req.user = jwt.verify(token, secret);
+      req.user = jwt.verify(token, secret, { algorithms: ['HS256'] });
     } catch {
       return refuse(res);
     }
     // A assinatura continua válida depois do "Sair": é esta lista que anula o token e as cópias dele.
     if (!req.user.jti ? !allowUnrevocable : await revokedTokens.has(req.user.jti)) return refuse(res);
     const account = users && (await users.findById(req.user.sub));
+    // A palavra-passe mudou depois deste token ser emitido (recuperação): a sessão antiga deixa de valer.
+    // Compara-se em segundos, por isso uma entrada logo a seguir à mudança, no mesmo segundo, não é recusada.
+    if (account?.passwordChangedAt && req.user.iat < Math.floor(new Date(account.passwordChangedAt).getTime() / 1000)) return refuse(res);
     if (account) req.user = { ...req.user, role: account.role, name: account.name };
     next();
   };

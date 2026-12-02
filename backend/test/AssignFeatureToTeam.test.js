@@ -78,6 +78,15 @@ test('US3 CA3: o developer atribuído recebe a notificação e o email; sem deve
   assert.deepEqual(sent.map((m) => m.to), ['tiago@roadflow.pt']);
 });
 
+test('o Administrador recebe uma notificação de cada atribuição, tenha ou não developer', async () => {
+  const { uc, add, team, sprint, tiago, notifications } = await setup();
+  const admin = await new RegisterUser(uc.notifier.users).execute({ name: 'Admin', email: 'admin@roadflow.pt', password: 'umaPalavraPasse', role: 'ADMIN' });
+  await uc.execute({ featureId: await add('Com dev', 'INTERFACE'), teamId: team.id, sprintId: sprint.id, assigneeId: tiago.id });
+  await uc.execute({ featureId: await add('Sem dev', 'INTERFACE'), teamId: team.id, sprintId: sprint.id });
+  assert.equal((await notifications.listByUser(admin.id)).length, 2);
+  assert.equal((await notifications.listByUser(tiago.id)).length, 1);
+});
+
 test('um email que falha não impede a atribuição', async () => {
   const { features, uc, add, team, sprint, tiago } = await setup();
   uc.notifier.email = { send: async () => { throw new Error('SMTP em baixo'); } };
@@ -112,4 +121,21 @@ test('se a notificação não se conseguir guardar, a atribuição fica feita e 
   const f = await uc.execute({ featureId: id, teamId: team.id, sprintId: sprint.id, assigneeId: tiago.id });
   assert.equal(f.status, 'EM_DESENVOLVIMENTO');
   assert.equal((await features.findById(id)).assigneeId, tiago.id);
+});
+
+test('duas atribuições em simultâneo não passam a capacidade: só uma cabe', async () => {
+  const { uc, add, team, sprint } = await setup({ capacityPoints: 7 });
+  const a = await add('A', 'SECURITY'); // 5 pontos
+  const b = await add('B', 'SECURITY'); // 5 pontos
+  const results = await Promise.allSettled([uc.execute({ featureId: a, teamId: team.id, sprintId: sprint.id }), uc.execute({ featureId: b, teamId: team.id, sprintId: sprint.id })]);
+  assert.deepEqual(results.map((r) => r.status).sort(), ['fulfilled', 'rejected']);
+  assert.ok(results.find((r) => r.status === 'rejected').reason instanceof CapacityExceededError);
+});
+
+test('um SMTP que nunca responde não atrasa a atribuição', async () => {
+  const { uc, add, team, sprint, tiago } = await setup();
+  uc.notifier.email = { send: () => new Promise(() => {}) }; // nunca resolve
+  const id = await add('A', 'INTERFACE');
+  const f = await Promise.race([uc.execute({ featureId: id, teamId: team.id, sprintId: sprint.id, assigneeId: tiago.id }), new Promise((_, no) => setTimeout(() => no(new Error('esperou pelo email')), 1500))]);
+  assert.equal(f.status, 'EM_DESENVOLVIMENTO');
 });

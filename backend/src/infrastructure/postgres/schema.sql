@@ -139,3 +139,11 @@ CREATE TABLE IF NOT EXISTS attachments (
 ALTER TABLE features ADD COLUMN IF NOT EXISTS story TEXT;
 ALTER TABLE features ADD COLUMN IF NOT EXISTS criteria TEXT[] NOT NULL DEFAULT '{}';
 ALTER TABLE features ADD COLUMN IF NOT EXISTS links TEXT[] NOT NULL DEFAULT '{}';
+
+-- Recuperar a palavra-passe: a ligação enviada por email vale uma vez e 1 hora. Só se guarda o hash do token.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS password_changed_at TIMESTAMPTZ;
+CREATE TABLE IF NOT EXISTS password_resets (
+  token_hash TEXT PRIMARY KEY,
+  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  expires_at TIMESTAMPTZ NOT NULL
+);

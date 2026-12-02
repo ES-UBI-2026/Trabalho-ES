@@ -1,6 +1,7 @@
 import { initials, ROLE_TITLE, STATUS_LABEL } from './labels.js';
 import { timeAgo } from './time.js';
 import { useList } from './useFeatures.js';
+import Loading from './Loading.jsx';
 
 const RELATION = { assigned: 'Atribuído a mim', submitted: 'Submetido por mim' };
 
@@ -19,7 +20,7 @@ export default function MyProfile({ api }) {
       </div>
     );
   }
-  if (me === null) return <p className="state">A carregar o perfil…</p>;
+  if (me === null) return <Loading label="A carregar o perfil…" />;
 
   return (
     <section className="my-profile">

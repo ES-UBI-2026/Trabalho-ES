@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { CATEGORIES, CATEGORY_LABEL, STATUS_LABEL, TAGS, TAG_LABEL, effortLevel, impactLevel, matchesQuery } from './labels.js';
 import { useFeatures } from './useFeatures.js';
+import Loading from './Loading.jsx';
 
 const PENDING = ['EM_ANALISE', 'APROVADO'];
 // Sem pontuação (tudo a 0) a lista fica pela data; depois de aplicar a ordem, pela pontuação.
@@ -9,7 +10,8 @@ const NO_FILTERS = { status: '', category: '', tag: '' };
 
 // US1 CA3: a PO fixa a prioridade (1 a 100) de um pedido pendente; a IA deixa de a recalcular.
 function PriorityEditor({ feature, onSave }) {
-  const [value, setValue] = useState(feature.manualPriority ? String(feature.priorityScore) : '');
+  const saved = feature.manualPriority ? String(feature.priorityScore) : '';
+  const [value, setValue] = useState(saved);
   return (
     <div className="actions">
       <input
@@ -22,9 +24,11 @@ function PriorityEditor({ feature, onSave }) {
         value={value}
         onChange={(e) => setValue(e.target.value)}
       />
-      <button type="button" className="small" aria-label={`Guardar a prioridade de ${feature.title}`} disabled={value === ''} onClick={() => onSave(feature, Number(value))}>
-        Fixar
-      </button>
+      {value !== '' && value !== saved && ( // o botão só aparece quando há um número novo para guardar
+        <button type="button" className="small" aria-label={`Guardar a prioridade de ${feature.title}`} onClick={() => onSave(feature, Number(value))}>
+          Fixar
+        </button>
+      )}
     </div>
   );
 }
@@ -116,7 +120,7 @@ export default function ProductBacklog({ api, query = '', onQuery, onOpen, canPr
       </div>
     );
   }
-  if (items === null) return <p className="state">A carregar backlog…</p>;
+  if (items === null) return <Loading label="A carregar backlog…" />;
 
   const current = [...items].sort(byPriority);
   const currentRank = new Map(current.filter((f) => PENDING.includes(f.status)).map((f, i) => [f.id, i]));
@@ -226,13 +230,14 @@ export default function ProductBacklog({ api, query = '', onQuery, onOpen, canPr
                   <th className="col-extra">Impacto</th>
                   <th className="col-extra">Esforço</th>
                   <th>Estado</th>
-                  <th>Ações</th>
+                  {canPrioritize && <th>Prioridade</th>}
+                  <th>Decisão</th>
                 </tr>
               </thead>
               <tbody>
                 {visible.map(({ f, rank, move }) => (
                   <tr key={f.id}>
-                    <td>
+                    <td className="rank">
                       {rank}
                       {f.manualPriority && (
                         <span className="muted" title="Prioridade fixada pela Product Owner">
@@ -258,8 +263,8 @@ export default function ProductBacklog({ api, query = '', onQuery, onOpen, canPr
                     <td>
                       <span className={`status status-${f.status}`}>{STATUS_LABEL[f.status] ?? f.status}</span>
                     </td>
+                    {canPrioritize && <td>{PENDING.includes(f.status) && <PriorityEditor key={`${f.id}-${f.priorityScore}`} feature={f} onSave={setPriority} />}</td>}
                     <td>
-                      {canPrioritize && PENDING.includes(f.status) && !(rejecting?.id === f.id) && <PriorityEditor key={`${f.id}-${f.priorityScore}`} feature={f} onSave={setPriority} />}
                       {f.status === 'EM_ANALISE' && rejecting?.id === f.id ? (
                         <div className="reason">
                           <input

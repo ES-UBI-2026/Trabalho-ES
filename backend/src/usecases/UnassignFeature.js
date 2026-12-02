@@ -17,6 +17,7 @@ export class UnassignFeature {
     if (feature.assigneeId) {
       await this.notifier.notify({ userId: feature.assigneeId, featureId, message: `O pedido “${feature.title}” deixou de lhe estar atribuído.` });
     }
+    await this.notifier.notifyAdmins({ featureId, message: `O pedido “${feature.title}” foi desatribuído e voltou a Aprovado.` });
     return this.features.findById(featureId);
   }
 }

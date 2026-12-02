@@ -7,7 +7,7 @@ import { hashPassword, verifyPassword } from '../infrastructure/passwordHasher.j
 const NO_ACCOUNT_HASH = hashPassword('sem-conta-sem-conta');
 
 // Ecrã "Entrar".
-// shortcut: sem limite de tentativas por email ou IP; acrescentar um limitador antes de expor a API.
+// O limite de tentativas está na rota (http/app.js).
 export class LoginUser {
   constructor(userRepository) {
     this.users = userRepository;

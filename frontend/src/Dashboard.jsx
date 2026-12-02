@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import { buildPdf } from './pdf.js';
 import { useList } from './useFeatures.js';
+import Loading from './Loading.jsx';
 
 const NO_LIST = () => Promise.resolve({ status: 200, body: [] });
 
@@ -105,7 +106,7 @@ export default function Dashboard({ api }) {
       <h2>Dashboard</h2>
       {filters}
       {metrics === null ? (
-        <p className="state">A carregar métricas…</p>
+        <Loading label="A carregar métricas…" />
       ) : (
         <>
           <div className="metrics">

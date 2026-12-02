@@ -253,7 +253,7 @@ Não tem história própria: faz parte do fluxo "Classificar Estado" do diagrama
 - Se clicar em "Sair", ou se o servidor recusar o token (expira ao fim de 8 horas)
 - Então a sessão é apagada e volta ao ecrã "Entrar"
 
-> Por fazer: recuperar a palavra-passe ("Esqueci-me da palavra-passe" aparece desativado) e limitar as tentativas de entrada. O protótipo deixa escolher o perfil, mas isso deixava qualquer pessoa ser Product Owner: a conta nova é sempre de Cliente e os outros perfis são atribuídos pela equipa.
+> A palavra-passe recupera-se por email: uma ligação de uso único, válida uma hora, e a resposta é igual exista a conta ou não. Há limite de tentativas de entrada e de pedidos de recuperação. O protótipo deixa escolher o perfil, mas isso deixava qualquer pessoa ser Product Owner: a conta nova é sempre de Cliente e os outros perfis são atribuídos pela equipa.
 
 ---
 
@@ -270,4 +270,4 @@ Não tem história própria: faz parte do fluxo "Classificar Estado" do diagrama
 | US7 | CA1 | CA2 |
 | US8 | CA1, CA2 | arrastar e largar |
 | R1 | CA1, CA2, CA3 | — |
-| R2 | CA1, CA2, CA3, CA4 | recuperar a palavra-passe, limitar tentativas |
+| R2 | CA1, CA2, CA3, CA4, recuperar a palavra-passe, limitar tentativas | — |

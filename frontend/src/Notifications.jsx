@@ -1,8 +1,13 @@
 import { useList } from './useFeatures.js';
 import { timeAgo } from './time.js';
+import Loading from './Loading.jsx';
+
+// shortcut: o tipo (aprovado/rejeitado) lê-se da mensagem, porque a notificação não guarda tipo; passar a campo se houver mais tipos.
+const tone = (message) => (/ foi aprovado/.test(message) ? 'ok' : / foi rejeitado/.test(message) ? 'bad' : null);
 
 // Notificações do próprio utilizador (Notification Service): a atribuição de um pedido chega aqui e por email.
-export default function Notifications({ api, onChange }) {
+// onOpen (a equipa): abre o pedido da notificação, onde se responde ao comentário.
+export default function Notifications({ api, onChange, onOpen }) {
   const { items, setItems, error, reload } = useList(api.listNotifications);
 
   async function markRead(notification) {
@@ -26,7 +31,7 @@ export default function Notifications({ api, onChange }) {
       </div>
     );
   }
-  if (items === null) return <p className="state">A carregar notificações…</p>;
+  if (items === null) return <Loading label="A carregar notificações…" />;
 
   return (
     <section>
@@ -39,13 +44,21 @@ export default function Notifications({ api, onChange }) {
       ) : (
         <ul className="rows">
           {items.items.map((n) => (
-            <li key={n.id} className={n.readAt ? 'read' : 'unread'}>
+            <li key={n.id} className={`${n.readAt ? 'read' : 'unread'} ${tone(n.message) ? `tone-${tone(n.message)}` : ''}`}>
               <div className="body">
-                <strong>{n.message}</strong>
+                <strong>
+                  {tone(n.message) && <span className={`tag tag-${tone(n.message)}`}>{tone(n.message) === 'ok' ? 'Aprovado' : 'Rejeitado'}</span>}
+                  {n.message}
+                </strong>
                 <p className="muted">
                   {timeAgo(n.createdAt)} · {n.readAt ? 'lida' : 'por ler'}
                 </p>
               </div>
+              {onOpen && n.featureId && (
+                <button type="button" className="small" onClick={() => onOpen(n)}>
+                  Abrir pedido
+                </button>
+              )}
               {!n.readAt && (
                 <button type="button" className="small" aria-label={`Marcar como lida: ${n.message}`} onClick={() => markRead(n)}>
                   Marcar como lida

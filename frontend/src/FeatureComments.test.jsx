@@ -301,3 +301,25 @@ test('M7: ligações inválidas mostram a mensagem do servidor e mantêm o formu
   expect((await screen.findByRole('alert')).textContent).toBe('Ligações: até 5 ligações http ou https.');
   expect(screen.getByLabelText(/Ligações/)).toBeTruthy();
 });
+
+test('a PO corrige o impacto e a estimativa de um pedido aprovado e guarda', async () => {
+  const setEstimate = vi.fn().mockResolvedValue({ status: 200, body: { impact: 30, effort: 8 } });
+  const onChange = vi.fn();
+  const user = userEvent.setup();
+  render(<FeatureComments api={apiWith([], { setEstimate })} feature={feature} canEstimate onChange={onChange} onBack={() => {}} />);
+
+  const save = await screen.findByRole('button', { name: 'Guardar estimativa' });
+  expect(save.disabled).toBe(true); // nada mudou
+  await user.selectOptions(screen.getByLabelText('Impacto'), 'BAIXO');
+  await user.selectOptions(screen.getByLabelText('Estimativa'), '8');
+  await user.click(save);
+
+  expect(setEstimate).toHaveBeenCalledWith('f1', 8, 'BAIXO');
+  expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ id: 'f1', impact: 30, effort: 8 }));
+});
+
+test('sem permissão, ou num pedido já em desenvolvimento, o impacto e a estimativa só se leem', async () => {
+  render(<FeatureComments api={apiWith([])} feature={feature} onBack={() => {}} />);
+  expect(await screen.findByText('Alto')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Guardar estimativa' })).toBeNull();
+});

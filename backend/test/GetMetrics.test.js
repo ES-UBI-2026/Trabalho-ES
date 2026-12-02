@@ -46,7 +46,7 @@ test('os concluídos mais recentes aparecem primeiro', async () => {
 
 test('sem pedidos concluídos não há médias', async () => {
   const m = await new GetMetrics(await repoWith({ title: 'A', status: 'APROVADO', created: '2026-11-02T00:00:00Z' })).execute();
-  assert.deepEqual(m, { completed: 0, averageLeadTimeHours: null, averageCycleTimeHours: null, features: [] });
+  assert.deepEqual(m, { teams: [], completed: 0, averageLeadTimeHours: null, averageCycleTimeHours: null, features: [] });
 });
 
 test('US6 CA3: filtra por equipa e por sprint, juntos ou separados', async () => {

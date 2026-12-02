@@ -134,3 +134,8 @@ CREATE TABLE IF NOT EXISTS attachments (
   type VARCHAR(50) NOT NULL,
   data BYTEA NOT NULL
 );
+
+-- M7: história, critérios de aceitação e ligações (por exemplo, o pull request) de cada pedido.
+ALTER TABLE features ADD COLUMN IF NOT EXISTS story TEXT;
+ALTER TABLE features ADD COLUMN IF NOT EXISTS criteria TEXT[] NOT NULL DEFAULT '{}';
+ALTER TABLE features ADD COLUMN IF NOT EXISTS links TEXT[] NOT NULL DEFAULT '{}';

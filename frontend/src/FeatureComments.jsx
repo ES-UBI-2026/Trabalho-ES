@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react';
 import AttachmentLink from './AttachmentLink.jsx';
+import FeatureDetails from './FeatureDetails.jsx';
 import { CATEGORY_LABEL, ROLE_TITLE, STATUS_LABEL, TAG_LABEL, impactLevel, points } from './labels.js';
 import { timeAgo } from './time.js';
 import { useList } from './useFeatures.js';
@@ -134,6 +135,7 @@ export default function FeatureComments({ api, feature, onBack, backLabel = 'Bac
           <h2>{feature.title}</h2>
           <p>{feature.description}</p>
           <AttachmentLink feature={feature} />
+          <FeatureDetails api={api} feature={feature} canEdit={canLink} onChange={onChange} />
 
           <h3>Comentários</h3>
           {error && (

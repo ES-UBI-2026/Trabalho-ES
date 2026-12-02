@@ -119,3 +119,27 @@ test('sem sprints pede para criar um, e um erro ao carregar permite tentar de no
   await user.click(await screen.findByRole('button', { name: 'Tentar novamente' }));
   expect(await screen.findByText('3 de 8 pontos')).toBeTruthy();
 });
+
+test('desatribuir: chama a API, o pedido volta a Aprovado por atribuir e os pontos ocupados descem', async () => {
+  const unassignFeature = vi.fn().mockResolvedValue({ status: 200, body: { id: 'f2', status: 'APROVADO', teamId: null, sprintId: null, assigneeId: null, effort: 3 } });
+  const user = userEvent.setup();
+  render(<SprintBacklog api={apiWith({ unassignFeature })} />);
+
+  await screen.findByText('3 de 8 pontos');
+  await user.click(screen.getByRole('button', { name: 'Desatribuir Em curso' }));
+
+  expect(unassignFeature).toHaveBeenCalledWith('f2');
+  expect(await screen.findByText(/“Em curso” voltou a Aprovado/)).toBeTruthy();
+  expect(screen.getByText('0 de 8 pontos')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Atribuir Em curso' })).toBeTruthy(); // voltou à lista por atribuir
+});
+
+test('desatribuir: se o pedido já não está em desenvolvimento, avisa para recarregar', async () => {
+  const unassignFeature = vi.fn().mockResolvedValue({ status: 409, body: { error: 'INVALID_STATE' } });
+  const user = userEvent.setup();
+  render(<SprintBacklog api={apiWith({ unassignFeature })} />);
+
+  await screen.findByText('3 de 8 pontos');
+  await user.click(screen.getByRole('button', { name: 'Desatribuir Em curso' }));
+  expect(await screen.findByText(/já não está em desenvolvimento/)).toBeTruthy();
+});

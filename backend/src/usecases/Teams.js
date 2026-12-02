@@ -1,6 +1,12 @@
 import { Role } from '../domain/enums.js';
-import { ValidationError } from '../domain/errors.js';
+import { InvalidStateError, NotFoundError, ValidationError } from '../domain/errors.js';
 import { createSprint, createTeam } from '../domain/Planning.js';
+
+async function ensureDevelopers(users, memberIds) {
+  for (const id of memberIds) {
+    if ((await users.findById(id))?.role !== Role.SOFTWARE_DEVELOPER) throw new ValidationError({ memberIds: 'só developers' });
+  }
+}
 
 export class CreateSprint {
   constructor(sprintRepository) {
@@ -33,9 +39,7 @@ export class CreateTeam {
 
   async execute(input) {
     const team = createTeam(input ?? {});
-    for (const id of team.memberIds) {
-      if ((await this.users.findById(id))?.role !== Role.SOFTWARE_DEVELOPER) throw new ValidationError({ memberIds: 'só developers' });
-    }
+    await ensureDevelopers(this.users, team.memberIds);
     await this.teams.add(team);
     return team;
   }
@@ -74,5 +78,77 @@ export class ListDevelopers {
 
   async execute() {
     return (await this.users.listByRole(Role.SOFTWARE_DEVELOPER)).map(({ id, name, email }) => ({ id, name, email }));
+  }
+}
+
+// Editar e apagar sprints e equipas. A validação é a mesma de criar (createSprint e createTeam).
+// Não se apaga o que já tem pedidos atribuídos (o histórico e as métricas dependem disso); uma equipa não perde
+// developers que ainda têm pedidos nem fica com menos capacidade do que já ocupa num sprint.
+export class UpdateSprint {
+  constructor(sprintRepository) {
+    this.repo = sprintRepository;
+  }
+
+  async execute({ id, ...input }) {
+    const current = await this.repo.findById(id);
+    if (!current) throw new NotFoundError('Sprint não encontrado');
+    const { name, startsOn, endsOn } = createSprint(input);
+    const sprint = { ...current, name, startsOn, endsOn };
+    await this.repo.update(sprint);
+    return sprint;
+  }
+}
+
+export class DeleteSprint {
+  constructor(sprintRepository, featureRepository) {
+    this.repo = sprintRepository;
+    this.features = featureRepository;
+  }
+
+  async execute({ id }) {
+    if (!(await this.repo.findById(id))) throw new NotFoundError('Sprint não encontrado');
+    if ((await this.features.list()).some((f) => f.sprintId === id)) throw new InvalidStateError('Este sprint tem pedidos atribuídos: desatribua-os primeiro');
+    await this.repo.remove(id);
+  }
+}
+
+export class UpdateTeam {
+  constructor(teamRepository, userRepository, featureRepository) {
+    this.teams = teamRepository;
+    this.users = userRepository;
+    this.features = featureRepository;
+  }
+
+  async execute({ id, ...input }) {
+    const current = await this.teams.findById(id);
+    if (!current) throw new NotFoundError('Equipa não encontrada');
+    const { name, capacityPoints, memberIds } = createTeam(input);
+    await ensureDevelopers(this.users, memberIds);
+
+    const mine = (await this.features.list()).filter((f) => f.teamId === id);
+    if (current.memberIds.some((m) => !memberIds.includes(m) && mine.some((f) => f.assigneeId === m))) {
+      throw new InvalidStateError('Um developer que sai da equipa ainda tem pedidos atribuídos: desatribua-os primeiro');
+    }
+    const usedBySprint = new Map();
+    for (const f of mine) if (f.sprintId) usedBySprint.set(f.sprintId, (usedBySprint.get(f.sprintId) ?? 0) + (f.effort ?? 0));
+    const mostUsed = Math.max(0, ...usedBySprint.values());
+    if (capacityPoints < mostUsed) throw new InvalidStateError(`A capacidade não pode ser inferior aos ${mostUsed} pontos que a equipa já tem num sprint`);
+
+    const team = { ...current, name, capacityPoints, memberIds };
+    await this.teams.update(team);
+    return team;
+  }
+}
+
+export class DeleteTeam {
+  constructor(teamRepository, featureRepository) {
+    this.teams = teamRepository;
+    this.features = featureRepository;
+  }
+
+  async execute({ id }) {
+    if (!(await this.teams.findById(id))) throw new NotFoundError('Equipa não encontrada');
+    if ((await this.features.list()).some((f) => f.teamId === id)) throw new InvalidStateError('Esta equipa tem pedidos atribuídos: desatribua-os primeiro');
+    await this.teams.remove(id);
   }
 }

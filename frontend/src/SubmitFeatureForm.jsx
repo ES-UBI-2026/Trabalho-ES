@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { CATEGORIES, TAGS } from './labels.js';
 import { ACCEPT, checkFile, toAttachment } from './attachment.js';
+import { Input } from '@/components/ui/input';
 
 const MAX_TITLE = 100;
 const MAX_DESCRIPTION = 500;
@@ -142,13 +143,14 @@ export default function SubmitFeatureForm({ api, onViewMine }) {
 
       <div className="field">
         <label htmlFor="attachment">Anexo (opcional: PNG, JPEG, PDF ou texto, até 2 MB)</label>
-        <input
+        <Input
           key={fileKey}
           id="attachment"
           type="file"
           accept={ACCEPT}
           aria-invalid={Boolean(errors.attachment)}
           aria-describedby={errors.attachment ? 'attachment-error' : undefined}
+          className="h-auto cursor-pointer border-dashed bg-muted/40 py-2.5 text-muted-foreground hover:bg-muted file:mr-3 file:h-8 file:rounded-md file:border file:border-input file:bg-background file:px-3 file:text-sm file:font-medium file:text-foreground"
           onChange={pickFile}
         />
         {errors.attachment && (

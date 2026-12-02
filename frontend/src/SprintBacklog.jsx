@@ -18,8 +18,8 @@ function SprintForm({ initial, title = 'Novo sprint', submitLabel = 'Criar sprin
   return (
     <form className="inline-form" onSubmit={submit} noValidate aria-label={title}>
       <input aria-label="Nome do sprint" placeholder="Nome (ex.: Sprint 5)" value={form.name} onChange={set('name')} />
-      <input aria-label="Início do sprint" type="date" value={form.startsOn} onChange={set('startsOn')} />
-      <input aria-label="Fim do sprint" type="date" value={form.endsOn} onChange={set('endsOn')} />
+      <input aria-label="Início do sprint" type="date" min="2020-01-01" max="2100-12-31" value={form.startsOn} onChange={set('startsOn')} />
+      <input aria-label="Fim do sprint" type="date" min="2020-01-01" max="2100-12-31" value={form.endsOn} onChange={set('endsOn')} />
       <button type="submit" className="small primary">
         {submitLabel}
       </button>

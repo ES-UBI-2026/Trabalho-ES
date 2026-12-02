@@ -28,6 +28,7 @@ export const Role = Object.freeze({
   PRODUCT_OWNER: 'PRODUCT_OWNER',
   SOFTWARE_DEVELOPER: 'SOFTWARE_DEVELOPER',
   SCRUM_MASTER: 'SCRUM_MASTER',
+  ADMIN: 'ADMIN', // acesso a tudo e atribui os perfis aos outros
 });
 
-export const STAFF_ROLES = Object.freeze([Role.PRODUCT_OWNER, Role.SOFTWARE_DEVELOPER, Role.SCRUM_MASTER]);
+export const STAFF_ROLES = Object.freeze([Role.PRODUCT_OWNER, Role.SOFTWARE_DEVELOPER, Role.SCRUM_MASTER, Role.ADMIN]);

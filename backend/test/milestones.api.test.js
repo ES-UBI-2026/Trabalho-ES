@@ -74,3 +74,23 @@ test('associar: o Customer recebe 403, featureId inválido 400 e milestone inexi
   assert.equal((await app.call('POST', `/api/milestones/${milestoneId}/features`, { tk: po(), body: { featureId: 'abc' } })).status, 400);
   assert.equal((await app.call('POST', '/api/milestones/00000000-0000-4000-8000-000000000000/features', { tk: po(), body: { featureId } })).status, 404);
 });
+
+test('tirar um pedido da milestone: só a PO, e só se ele estiver nessa milestone', async () => {
+  const app = await startApp();
+  try {
+    const po = token('PRODUCT_OWNER', 'sofia');
+    const { id } = await (await app.call('POST', '/api/features', { tk: token('CUSTOMER'), body: { title: 'Para a milestone', description: 'D' } })).json();
+    await app.call('PATCH', `/api/features/${id}/status`, { tk: po, body: { status: 'APROVADO' } });
+    const m = await (await app.call('POST', '/api/milestones', { tk: po, body: { title: 'Release 9', releaseDate: '2027-03-01' } })).json();
+    await app.call('POST', `/api/milestones/${m.id}/features`, { tk: po, body: { featureId: id } });
+
+    assert.equal((await app.call('DELETE', `/api/milestones/${m.id}/features/${id}`, { tk: token('SOFTWARE_DEVELOPER') })).status, 403);
+    assert.equal((await app.call('DELETE', `/api/milestones/${crypto.randomUUID()}/features/${id}`, { tk: po })).status, 404); // não está nessa milestone
+    assert.equal((await app.call('DELETE', `/api/milestones/${m.id}/features/${id}`, { tk: po })).status, 204);
+    const list = await (await app.call('GET', '/api/features', { tk: po })).json();
+    assert.equal(list.find((f) => f.id === id).milestoneId, null);
+    assert.equal((await app.call('DELETE', `/api/milestones/${m.id}/features/${id}`, { tk: po })).status, 404); // já saiu
+  } finally {
+    app.close();
+  }
+});

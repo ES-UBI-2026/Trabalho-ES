@@ -4,7 +4,7 @@ import { useFeatures, useList } from './useFeatures.js';
 
 const MONTHS = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
 // "15 Dez", como no protótipo (a data vem como AAAA-MM-DD).
-const shortDate = (iso) => `${Number(iso.slice(8, 10))} ${MONTHS[Number(iso.slice(5, 7)) - 1]}`;
+const shortDate = (iso) => `${Number(iso.slice(8, 10))} ${MONTHS[Number(iso.slice(5, 7)) - 1]} ${iso.slice(0, 4)}`;
 const sumPoints = (features) => features.reduce((total, f) => total + (f.effort ?? 0), 0);
 
 function fieldMessage(field, serverMessage) {
@@ -13,11 +13,14 @@ function fieldMessage(field, serverMessage) {
 }
 
 // UC8 / US8 (M8): a PO cria milestones e agrupa nelas funcionalidades aprovadas.
-// Como no protótipo, escolhe-se a funcionalidade e depois a milestone de destino (sem arrastar e largar).
+// Como no Jira, arrasta-se o cartão para a coluna da milestone (ou de volta para "Sem milestone"). Também se pode escolher o
+// cartão e depois o destino, para quem não usa o rato.
 export default function Milestones({ api }) {
   const milestones = useList(api.listMilestones);
   const features = useFeatures(api);
   const [selected, setSelected] = useState(null); // id da funcionalidade escolhida para mover
+  const [dragging, setDragging] = useState(null); // id do cartão que se está a arrastar
+  const [over, setOver] = useState(null); // coluna por cima da qual está o cartão ('none' ou o id da milestone)
   const [creating, setCreating] = useState(false);
   const [title, setTitle] = useState('');
   const [releaseDate, setReleaseDate] = useState('');
@@ -49,11 +52,16 @@ export default function Milestones({ api }) {
     }
   }
 
-  async function moveTo(milestoneId) {
+  // milestoneId null: de volta para "Sem milestone". O cartão vem do arrastar (featureId) ou da escolha por clique.
+  async function moveTo(milestoneId, featureId = selected) {
     setFailed(false);
+    const current = features.items.find((f) => f.id === featureId);
+    if (!current || (current.milestoneId ?? null) === milestoneId) return;
     try {
-      const { status } = await api.assignToMilestone(milestoneId, selected);
-      if (status === 200) {
+      const { status } = milestoneId
+        ? await api.assignToMilestone(milestoneId, featureId)
+        : await api.unassignFromMilestone(current.milestoneId, featureId);
+      if (status === 200 || status === 204) {
         setSelected(null);
         milestones.reload(); // US8 CA2: a funcionalidade fica agrupada e o progresso atualiza
         features.reload();
@@ -86,9 +94,43 @@ export default function Milestones({ api }) {
   const unassigned = features.items.filter((f) => f.status === 'APROVADO' && !f.milestoneId);
   const chosen = features.items.find((f) => f.id === selected);
 
+  // Cada coluna aceita cartões largados em cima dela.
+  const dropZone = (column, milestoneId) => ({
+    className: over === column ? 'col drop' : 'col',
+    onDragOver: (e) => {
+      if (!dragging) return;
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      setOver(column);
+    },
+    onDragLeave: (e) => {
+      if (!e.currentTarget.contains(e.relatedTarget)) setOver(null);
+    },
+    onDrop: (e) => {
+      e.preventDefault();
+      const id = e.dataTransfer.getData('text/plain') || dragging;
+      setDragging(null);
+      setOver(null);
+      if (id) moveTo(milestoneId, id);
+    },
+  });
+
   const featureItem = (f) => (
-    <li key={f.id}>
-      <button type="button" className="item" aria-pressed={selected === f.id} onClick={() => setSelected(selected === f.id ? null : f.id)}>
+    <li
+      key={f.id}
+      draggable
+      className={dragging === f.id ? 'dragging' : undefined}
+      onDragStart={(e) => {
+        e.dataTransfer.effectAllowed = 'move';
+        e.dataTransfer.setData('text/plain', f.id);
+        setDragging(f.id);
+      }}
+      onDragEnd={() => {
+        setDragging(null);
+        setOver(null);
+      }}
+    >
+      <button type="button" draggable className="item" aria-pressed={selected === f.id} onClick={() => setSelected(selected === f.id ? null : f.id)}>
         <span>{f.title}</span>
         <span className="pts">{f.effort ?? 0}</span>
       </button>
@@ -117,7 +159,7 @@ export default function Milestones({ api }) {
           </div>
           <div className="field">
             <label htmlFor="milestone-date">Data de release</label>
-            <input id="milestone-date" type="date" value={releaseDate} aria-invalid={Boolean(errors.releaseDate)} onChange={(e) => setReleaseDate(e.target.value)} />
+            <input id="milestone-date" type="date" min="2020-01-01" max="2100-12-31" value={releaseDate} aria-invalid={Boolean(errors.releaseDate)} onChange={(e) => setReleaseDate(e.target.value)} />
             {errors.releaseDate && (
               <p className="error" role="alert">
                 {fieldMessage('releaseDate', errors.releaseDate)}
@@ -137,7 +179,7 @@ export default function Milestones({ api }) {
       )}
 
       <div className="columns">
-        <div>
+        <div {...dropZone('none', null)}>
           <div className="col-head">
             <strong>Sem milestone</strong>
             <span>{points(sumPoints(unassigned))}</span>
@@ -147,12 +189,19 @@ export default function Milestones({ api }) {
           ) : (
             <ul className="col-list">{unassigned.map(featureItem)}</ul>
           )}
+          {chosen?.milestoneId && (
+            <p style={{ marginTop: 8 }}>
+              <button type="button" className="small" aria-label="Mover para Sem milestone" onClick={() => moveTo(null)}>
+                Mover para aqui
+              </button>
+            </p>
+          )}
         </div>
 
         {milestones.items.map((m) => {
           const inside = features.items.filter((f) => f.milestoneId === m.id);
           return (
-            <div key={m.id}>
+            <div key={m.id} {...dropZone(m.id, m.id)}>
               <div className="col-head">
                 <strong>{m.title}</strong>
                 <span>
@@ -178,7 +227,7 @@ export default function Milestones({ api }) {
       </div>
 
       <p className="hint" style={{ marginTop: 16 }}>
-        {chosen ? `Escolha a milestone de destino de “${chosen.title}”.` : 'Selecione uma funcionalidade para a mover.'}
+        {chosen ? `Escolha a milestone de destino de “${chosen.title}”.` : 'Arraste uma funcionalidade para a milestone, ou selecione-a para a mover.'}
       </p>
       {milestones.items.length === 0 && <p className="hint">Ainda não há milestones. Crie uma para agrupar funcionalidades.</p>}
     </section>

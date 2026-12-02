@@ -7,6 +7,7 @@ export const DEMO_USERS = [
   { name: 'Sofia Almeida', email: 'sofia@roadflow.pt', role: 'PRODUCT_OWNER' },
   { name: 'Tiago Silva', email: 'tiago@roadflow.pt', role: 'SOFTWARE_DEVELOPER' },
   { name: 'Ricardo Neves', email: 'ricardo@roadflow.pt', role: 'SCRUM_MASTER' },
+  { name: 'Administrador RoadFlow', email: 'admin@roadflow.pt', role: 'ADMIN' },
 ];
 
 export async function seedDemoUsers(userRepository, password) {

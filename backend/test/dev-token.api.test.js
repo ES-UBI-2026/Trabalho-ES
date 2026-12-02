@@ -31,7 +31,7 @@ test('com ENABLE_DEV_TOKENS devolve um token que a API aceita', async () => {
 test('rejeita perfis e utilizadores inválidos', async () => {
   const app = await startApp({ enableDevTokens: true });
   try {
-    assert.equal((await app.call('GET', '/api/dev/token?role=ADMIN')).status, 400);
+    assert.equal((await app.call('GET', '/api/dev/token?role=SUPERUSER')).status, 400);
     assert.equal((await app.call('GET', '/api/dev/token')).status, 400);
     assert.equal((await app.call('GET', '/api/dev/token?role=CUSTOMER&user=a%20b')).status, 400);
   } finally {

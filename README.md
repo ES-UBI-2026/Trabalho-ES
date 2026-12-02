@@ -21,9 +21,9 @@ A interface segue o protótipo final (14 ecrãs). A comparação ecrã a ecrã e
 | US4 Roadmap (UC4, M4) | feito (CA1, CA2: dependências sem ciclos e filtro por sprint) | feito (diagrama com setas) | sim |
 | Notificações (Notification Service) | feito (a atribuição notifica o developer; o email é simulado) | feito (total por ler na sidebar) | sim |
 
-Começar um pedido é a Product Owner atribuí-lo a uma equipa (passa a "Em desenvolvimento"); o developer atribuído conclui-o no detalhe do pedido. São estas datas que dão o Lead Time e o Cycle Time do Dashboard. O pedido aceita um anexo (PNG, JPEG, PDF ou texto, até 2 MB), guardado na base de dados. A Product Owner também edita e apaga sprints e equipas (só os que não têm pedidos atribuídos), desfaz uma atribuição (o pedido volta a Aprovado), o detalhe do pedido tem história, critérios e ligações, e o Dashboard mostra a carga por equipa. Por fazer: recuperar a palavra-passe e o envio de emails a sério (hoje escreve na consola).
+Começar um pedido é a Product Owner atribuí-lo a uma equipa (passa a "Em desenvolvimento"); o developer atribuído conclui-o no detalhe do pedido. São estas datas que dão o Lead Time e o Cycle Time do Dashboard. O pedido aceita um anexo (PNG, JPEG, PDF ou texto, até 2 MB), guardado na base de dados. O Scrum Master também aprova e rejeita pedidos em análise (a ordem do backlog e a atribuição continuam só da Product Owner). A Product Owner também edita e apaga sprints e equipas (só os que não têm pedidos atribuídos), desfaz uma atribuição (o pedido volta a Aprovado), o detalhe do pedido tem história, critérios e ligações, e o Dashboard mostra a carga por equipa. Por fazer: recuperar a palavra-passe e o envio de emails a sério (hoje escreve na consola).
 
-**Perfis** (quem cria uma conta fica sempre Cliente; as contas dos outros perfis são as de demonstração): o Cliente submete, vota e vê os seus pedidos, no telemóvel; a Product Owner vê o backlog, sugere e aplica a ordem, fixa prioridades, aprova ou rejeita, gere as milestones e planeia o sprint (equipas e atribuição); o Developer vê o backlog e o Roadmap, comenta, liga as dependências e conclui os pedidos que lhe foram atribuídos; o Scrum Master vê o backlog, comenta e consulta o Dashboard (a Product Owner também comenta). Todos os perfis da equipa têm Roadmap e Notificações.
+**Perfis** (quem cria uma conta fica sempre Cliente; as contas dos outros perfis são as de demonstração): o Cliente submete, vota e vê os seus pedidos, no telemóvel (barra inferior) ou no computador (secções em cima); a Product Owner vê o backlog, sugere e aplica a ordem, fixa prioridades, aprova ou rejeita, gere as milestones e planeia o sprint (equipas e atribuição); o Developer vê o backlog e o Roadmap, comenta, liga as dependências e conclui os pedidos que lhe foram atribuídos; o Scrum Master vê o backlog, comenta e consulta o Dashboard (a Product Owner também comenta). Todos os perfis da equipa têm Roadmap e Notificações.
 
 **Testes:** backend 197 a passar sem base de dados e 220 com o PostgreSQL ligado (os 23 de integração só correm com `TEST_DATABASE_URL`); frontend 141 a passar. A interface foi percorrida no browser com os quatro perfis e dados de exemplo.
 
@@ -36,7 +36,7 @@ backend/            Node + Express, Clean Architecture
   src/infrastructure/ repositórios (memória e PostgreSQL), estimador de IA e hash de palavras-passe
   src/http/           rotas, JWT e perfis (RBAC)
   test/               testes (cada critério de aceitação vira um teste)
-frontend/           React + Vite (Entrar e Criar conta; telemóvel para o Customer, sidebar para os outros perfis)
+frontend/           React + Vite (Entrar e Criar conta; Customer no telemóvel e no computador, sidebar para os outros perfis)
 docs/               protótipo vs implementação, casos de uso, cenários, critérios, classes, arquitetura, sequência (PlantUML, em docs/uml) e refactoring
 docker-compose.yml  PostgreSQL de desenvolvimento
 ```
@@ -60,7 +60,7 @@ npm run dev               # http://localhost:5173 (o Vite reencaminha /api para 
 
 Testes: `npm test` em cada pasta.
 
-**Contas:** com `SEED_DEMO_USERS=true` (já vem no `.env.example`) a API cria as quatro personas do protótipo: `helena@roadflow.pt` (Cliente), `sofia@roadflow.pt` (Product Owner), `tiago@roadflow.pt` (Developer) e `ricardo@roadflow.pt` (Scrum Master). A palavra-passe é a de `DEMO_PASSWORD`, no `.env`. Também se pode criar uma conta nova no ecrã "Criar conta".
+**Contas:** com `SEED_DEMO_USERS=true` (já vem no `.env.example`) a API cria as quatro personas do protótipo e uma conta de Administrador (`admin@roadflow.pt`): `helena@roadflow.pt` (Cliente), `sofia@roadflow.pt` (Product Owner), `tiago@roadflow.pt` (Developer) e `ricardo@roadflow.pt` (Scrum Master). O Administrador tem acesso a tudo e, na área "Administração", atribui o perfil de cada conta (quem cria conta fica sempre Cliente); a mudança vale logo. A palavra-passe é a de `DEMO_PASSWORD`, no `.env`. Também se pode criar uma conta nova no ecrã "Criar conta".
 
 ### Com PostgreSQL (opcional)
 

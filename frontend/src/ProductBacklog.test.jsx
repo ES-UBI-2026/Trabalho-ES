@@ -259,3 +259,15 @@ test('só os pedidos pendentes têm o campo da prioridade', async () => {
   expect(screen.getByLabelText('Prioridade de Aprovado')).toBeTruthy();
   expect(screen.queryByLabelText('Prioridade de Rejeitado')).toBeNull();
 });
+
+test('o Scrum Master aprova e rejeita, mas não vê "Sugerir ordem" nem fixa prioridades', async () => {
+  const setStatus = vi.fn().mockResolvedValue({ status: 200, body: { id: 'a', status: 'APROVADO' } });
+  const user = userEvent.setup();
+  render(<ProductBacklog api={apiWith([feature({ id: 'a', title: 'Em análise' }), feature({ id: 'b', title: 'Aprovado', status: 'APROVADO' })], { setStatus })} canPrioritize={false} />);
+
+  expect(await screen.findByRole('button', { name: 'Rejeitar Em análise' })).toBeTruthy();
+  await user.click(screen.getByRole('button', { name: 'Aprovar Em análise' }));
+  expect(setStatus).toHaveBeenCalledWith('a', 'APROVADO', undefined);
+  expect(screen.queryByRole('button', { name: 'Sugerir ordem' })).toBeNull();
+  expect(screen.queryByLabelText('Prioridade de Aprovado')).toBeNull();
+});

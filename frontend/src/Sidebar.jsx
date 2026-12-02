@@ -1,4 +1,5 @@
-import { ROLE_TITLE } from './labels.js';
+import { initials, ROLE_TITLE } from './labels.js';
+import UserMenu from './UserMenu.jsx';
 
 // Itens da barra lateral do protótipo. "soon": ecrã desenhado mas ainda por codificar (Sprint 5).
 const MAIN = [
@@ -11,10 +12,11 @@ const MAIN = [
 const SECONDARY = [
   { id: 'notifications', label: 'Notificações' },
   { id: 'portal', label: 'Portal de pedidos' },
+  { id: 'admin', label: 'Administração', adminOnly: true }, // só aparece ao Administrador
 ];
 
 function NavItem({ item, user, page, onNavigate, unread = 0 }) {
-  const forbidden = item.roles && !item.roles.includes(user.role);
+  const forbidden = item.roles && !item.roles.includes(user.role) && user.role !== 'ADMIN'; // o Administrador tem acesso a tudo
   const disabled = item.soon || forbidden;
   return (
     <button
@@ -48,14 +50,18 @@ export default function Sidebar({ user, page, onNavigate, query, onQuery, search
       <nav aria-label="Secções">
         {MAIN.map(item)}
         <hr />
-        {SECONDARY.map(item)}
+        {SECONDARY.filter((i) => !i.adminOnly || user.role === 'ADMIN').map(item)}
       </nav>
       <div className="me">
-        <strong>{user.name}</strong>
-        <span>{ROLE_TITLE[user.role]}</span>
-        <button type="button" className="small" onClick={onLogout}>
-          Sair
-        </button>
+        <UserMenu user={user} onProfile={() => onNavigate('me')} onLogout={onLogout} className="me-trigger">
+          <span className="avatar-circle" aria-hidden="true">
+            {initials(user.name)}
+          </span>
+          <span className="me-text">
+            <strong>{user.name}</strong>
+            <span>{ROLE_TITLE[user.role]}</span>
+          </span>
+        </UserMenu>
       </div>
     </aside>
   );

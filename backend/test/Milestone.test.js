@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createMilestone, MAX_MILESTONE_TITLE } from '../src/domain/Milestone.js';
+import { createMilestone, isRealDate, MAX_MILESTONE_TITLE } from '../src/domain/Milestone.js';
 import { ValidationError } from '../src/domain/errors.js';
 
 test('US8 CA1: título e data válidos criam a milestone', () => {
@@ -31,4 +31,10 @@ test('datas que não existem ou noutro formato são inválidas', () => {
       `devia recusar ${releaseDate}`,
     );
   }
+});
+
+test('anos fora de 2020 a 2100 são recusados (0002-03-12, 1999-12-31, 2101-01-01) e os limites passam', () => {
+  for (const date of ['0002-03-12', '2019-12-31', '2101-01-01', '0000-01-01', '9999-12-31']) assert.equal(isRealDate(date), false, date);
+  for (const date of ['2020-01-01', '2026-12-01', '2100-12-31']) assert.equal(isRealDate(date), true, date);
+  assert.throws(() => createMilestone({ title: 'Release', releaseDate: '0002-03-12' }), (e) => /2020 e 2100/.test(e.fields.releaseDate));
 });

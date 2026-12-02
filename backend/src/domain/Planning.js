@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { ValidationError } from './errors.js';
-import { isRealDate } from './Milestone.js';
+import { DATE_ERROR, isRealDate } from './Milestone.js';
 
 export const MAX_NAME = 60;
 export const MAX_CAPACITY = 200;
@@ -25,8 +25,8 @@ export function createSprint({ name, startsOn, endsOn }, now = new Date()) {
   const fields = {};
   if (!n) fields.name = 'obrigatório';
   else if (n.length > MAX_NAME) fields.name = `máximo ${MAX_NAME} caracteres`;
-  if (!isRealDate(startsOn)) fields.startsOn = 'inválida (use AAAA-MM-DD)';
-  if (!isRealDate(endsOn)) fields.endsOn = 'inválida (use AAAA-MM-DD)';
+  if (!isRealDate(startsOn)) fields.startsOn = DATE_ERROR;
+  if (!isRealDate(endsOn)) fields.endsOn = DATE_ERROR;
   else if (isRealDate(startsOn) && endsOn < startsOn) fields.endsOn = 'anterior ao início';
   if (Object.keys(fields).length) throw new ValidationError(fields);
   return { id: randomUUID(), name: n, startsOn, endsOn, createdAt: now };

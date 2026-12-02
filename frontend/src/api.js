@@ -29,6 +29,7 @@ export const makeApi = (onUnauthorized) => {
   };
   return {
     me: () => call('GET', '/api/auth/me'),
+    myProfile: () => call('GET', '/api/auth/profile'), // menu do utilizador: o meu perfil
     // US3: sprints, equipas e atribuição (a Product Owner planeia; a equipa consulta).
     listSprints: () => call('GET', '/api/sprints'),
     createSprint: (data) => call('POST', '/api/sprints', data),
@@ -61,6 +62,9 @@ export const makeApi = (onUnauthorized) => {
     setStatus: (id, status, reason) => call('PATCH', `/api/features/${id}/status`, reason ? { status, reason } : { status }),
     // O developer conclui o pedido que lhe foi atribuído (alimenta as métricas); o Scrum Master vê as métricas (US6).
     advanceFeature: (id, status) => call('PATCH', `/api/features/${id}/progress`, { status }),
+    // Administração (só o Administrador): as contas e o perfil de cada uma.
+    listUsers: () => call('GET', '/api/admin/users'),
+    setUserRole: (id, role) => call('PATCH', `/api/admin/users/${id}/role`, { role }),
     // US6 CA3: com equipa e/ou sprint só contam os pedidos dessa equipa ou sprint.
     getMetrics: ({ teamId, sprintId } = {}) => {
       const query = new URLSearchParams({ ...(teamId ? { teamId } : {}), ...(sprintId ? { sprintId } : {}) }).toString();
@@ -72,6 +76,7 @@ export const makeApi = (onUnauthorized) => {
     listMilestones: () => call('GET', '/api/milestones'),
     createMilestone: (data) => call('POST', '/api/milestones', data),
     assignToMilestone: (milestoneId, featureId) => call('POST', `/api/milestones/${milestoneId}/features`, { featureId }),
+    unassignFromMilestone: (milestoneId, featureId) => call('DELETE', `/api/milestones/${milestoneId}/features/${featureId}`),
     listComments: (featureId) => call('GET', `/api/features/${featureId}/comments`),
     addComment: (featureId, text) => call('POST', `/api/features/${featureId}/comments`, { text }),
   };

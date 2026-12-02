@@ -11,7 +11,9 @@ export function readToken(req) {
 
 // Valida o JWT (cookie de sessão, ou Authorization: Bearer para testes e outros clientes) e põe o utilizador em req.user ({ sub, role }).
 // allowUnrevocable: aceita tokens sem identificador (assinados à mão nos testes); o "Sair" não os consegue anular.
-export function authenticate(secret, revokedTokens, { allowUnrevocable = false } = {}) {
+// users (opcional): o perfil e o nome são lidos da base de dados em cada pedido, por isso quando o Admin muda o perfil de alguém
+// a mudança vale logo, e não só quando o token expira (8 horas). Um token de uma conta que não existe (testes) mantém o que traz.
+export function authenticate(secret, revokedTokens, { allowUnrevocable = false, users = null } = {}) {
   const refuse = (res) => res.status(401).json({ error: 'UNAUTHENTICATED' });
   return async (req, res, next) => {
     const token = readToken(req);
@@ -23,12 +25,14 @@ export function authenticate(secret, revokedTokens, { allowUnrevocable = false }
     }
     // A assinatura continua válida depois do "Sair": é esta lista que anula o token e as cópias dele.
     if (!req.user.jti ? !allowUnrevocable : await revokedTokens.has(req.user.jti)) return refuse(res);
+    const account = users && (await users.findById(req.user.sub));
+    if (account) req.user = { ...req.user, role: account.role, name: account.name };
     next();
   };
 }
 
-// RBAC: só os perfis indicados passam.
+// RBAC: só os perfis indicados passam, e o Administrador passa sempre (acesso total).
 export const requireRole =
   (...roles) =>
   (req, res, next) =>
-    roles.includes(req.user?.role) ? next() : res.status(403).json({ error: 'FORBIDDEN' });
+    req.user?.role === 'ADMIN' || roles.includes(req.user?.role) ? next() : res.status(403).json({ error: 'FORBIDDEN' });

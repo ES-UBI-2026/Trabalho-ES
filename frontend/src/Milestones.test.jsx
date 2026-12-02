@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { vi, test, expect } from 'vitest';
 import Milestones from './Milestones.jsx';
@@ -75,7 +75,7 @@ test('US8 CA2: escolher uma funcionalidade e a milestone de destino associa-as e
   const api = apiWith([milestone()], [feature({ id: 'a', title: 'Autenticação 2FA', effort: 8 })], { assignToMilestone: vi.fn().mockResolvedValue({ status: 200, body: {} }) });
   render(<Milestones api={api} />);
 
-  expect(await screen.findByText('Selecione uma funcionalidade para a mover.')).toBeTruthy();
+  expect(await screen.findByText('Arraste uma funcionalidade para a milestone, ou selecione-a para a mover.')).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Mover para Release 1.2' })).toBeNull(); // só aparece com uma escolhida
 
   await user.click(screen.getByRole('button', { name: /Autenticação 2FA/ }));
@@ -119,4 +119,48 @@ test('erro ao carregar permite tentar de novo', async () => {
 
   await user.click(await screen.findByRole('button', { name: 'Tentar novamente' }));
   expect(await screen.findByRole('heading', { name: 'Milestones' })).toBeTruthy();
+});
+
+// Como no Jira: arrastar o cartão para a coluna da milestone.
+function drag(card, targetColumn) {
+  const data = {};
+  const dataTransfer = { setData: (k, v) => (data[k] = v), getData: (k) => data[k], effectAllowed: '', dropEffect: '' };
+  fireEvent.dragStart(card, { dataTransfer });
+  fireEvent.dragOver(targetColumn, { dataTransfer });
+  fireEvent.drop(targetColumn, { dataTransfer });
+}
+
+test('arrastar um cartão para a coluna de uma milestone associa-o a ela e recarrega', async () => {
+  const assignToMilestone = vi.fn().mockResolvedValue({ status: 200, body: {} });
+  const api = apiWith([milestone()], [feature({ id: 'a', title: 'Autenticação 2FA' })], { assignToMilestone });
+  render(<Milestones api={api} />);
+
+  const card = (await screen.findByText('Autenticação 2FA')).closest('li');
+  expect(card.getAttribute('draggable')).toBe('true');
+  drag(card, column('Release 1.2'));
+
+  await vi.waitFor(() => expect(assignToMilestone).toHaveBeenCalledWith('m1', 'a'));
+  await vi.waitFor(() => expect(api.listFeatures).toHaveBeenCalledTimes(2));
+});
+
+test('arrastar de volta para "Sem milestone" tira o cartão da milestone', async () => {
+  const unassignFromMilestone = vi.fn().mockResolvedValue({ status: 204, body: null });
+  const api = apiWith([milestone()], [feature({ id: 'c', title: 'Modo escuro', milestoneId: 'm1' })], { unassignFromMilestone });
+  render(<Milestones api={api} />);
+
+  const card = (await screen.findByText('Modo escuro')).closest('li');
+  drag(card, column('Sem milestone'));
+
+  await vi.waitFor(() => expect(unassignFromMilestone).toHaveBeenCalledWith('m1', 'c'));
+});
+
+test('largar o cartão na coluna onde já está não chama a API', async () => {
+  const assignToMilestone = vi.fn();
+  const api = apiWith([milestone()], [feature({ id: 'c', title: 'Modo escuro', milestoneId: 'm1' })], { assignToMilestone });
+  render(<Milestones api={api} />);
+
+  const card = (await screen.findByText('Modo escuro')).closest('li');
+  drag(card, column('Release 1.2'));
+
+  expect(assignToMilestone).not.toHaveBeenCalled();
 });

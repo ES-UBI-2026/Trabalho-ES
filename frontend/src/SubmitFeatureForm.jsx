@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { CATEGORIES, TAGS } from './labels.js';
+import { ACCEPT, checkFile, toAttachment } from './attachment.js';
 
 const MAX_TITLE = 100;
 const MAX_DESCRIPTION = 500;
@@ -20,6 +21,21 @@ export default function SubmitFeatureForm({ api, onViewMine }) {
   const [errors, setErrors] = useState({});
   const [duplicates, setDuplicates] = useState(null);
   const [failed, setFailed] = useState(false);
+  const [file, setFile] = useState(null);
+  const [fileKey, setFileKey] = useState(0);
+
+  function pickFile(e) {
+    const chosen = e.target.files[0] ?? null;
+    const problem = chosen && checkFile(chosen);
+    if (problem) {
+      setErrors({ attachment: problem });
+      setFile(null);
+      setFileKey((k) => k + 1);
+    } else {
+      setErrors((current) => ({ ...current, attachment: undefined }));
+      setFile(chosen);
+    }
+  }
 
   const toggleTag = (value) => setTags((list) => (list.includes(value) ? list.filter((t) => t !== value) : [...list, value]));
 
@@ -30,13 +46,16 @@ export default function SubmitFeatureForm({ api, onViewMine }) {
     setErrors({});
     setDuplicates(null);
     try {
-      const { status, body } = await api.submitFeature({ title, description, category, tags }, { confirm });
+      const attachment = file ? await toAttachment(file) : undefined;
+      const { status, body } = await api.submitFeature({ title, description, category, tags, attachment }, { confirm });
       if (status === 201) {
         setSent(true); // US2 CA1
         setTitle('');
         setDescription('');
         setTags([]);
-      } else if (status === 400 && body?.fields) {
+        setFile(null);
+        setFileKey((k) => k + 1); // limpa o campo do ficheiro
+      } else if ((status === 400 || status === 413) && body?.fields) {
         setErrors(body.fields); // US2 CA2
       } else if (status === 409 && body?.duplicates) {
         setDuplicates(body.duplicates); // US2 CA3
@@ -120,6 +139,24 @@ export default function SubmitFeatureForm({ api, onViewMine }) {
           ))}
         </div>
       </fieldset>
+
+      <div className="field">
+        <label htmlFor="attachment">Anexo (opcional: PNG, JPEG, PDF ou texto, até 2 MB)</label>
+        <input
+          key={fileKey}
+          id="attachment"
+          type="file"
+          accept={ACCEPT}
+          aria-invalid={Boolean(errors.attachment)}
+          aria-describedby={errors.attachment ? 'attachment-error' : undefined}
+          onChange={pickFile}
+        />
+        {errors.attachment && (
+          <p id="attachment-error" className="error" role="alert">
+            {errors.attachment.startsWith('Anexo') ? errors.attachment : `Anexo: ${errors.attachment}.`}
+          </p>
+        )}
+      </div>
 
       {duplicates && (
         <div className="notice" role="alert">

@@ -126,3 +126,11 @@ CREATE TABLE IF NOT EXISTS notifications (
   read_at TIMESTAMPTZ
 );
 CREATE INDEX IF NOT EXISTS notifications_user_idx ON notifications (user_id, created_at DESC);
+
+-- Anexo de um pedido (US2 CA4): no máximo um, até 2 MB, guardado na própria base de dados.
+CREATE TABLE IF NOT EXISTS attachments (
+  feature_id UUID PRIMARY KEY REFERENCES features(id) ON DELETE CASCADE,
+  name VARCHAR(100) NOT NULL,
+  type VARCHAR(50) NOT NULL,
+  data BYTEA NOT NULL
+);

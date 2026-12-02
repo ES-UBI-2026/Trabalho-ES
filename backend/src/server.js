@@ -17,6 +17,8 @@ import { InMemoryNotificationRepository } from './infrastructure/InMemoryNotific
 import { PostgresTeamRepository } from './infrastructure/postgres/PostgresTeamRepository.js';
 import { PostgresSprintRepository } from './infrastructure/postgres/PostgresSprintRepository.js';
 import { PostgresNotificationRepository } from './infrastructure/postgres/PostgresNotificationRepository.js';
+import { InMemoryAttachmentRepository } from './infrastructure/InMemoryAttachmentRepository.js';
+import { PostgresAttachmentRepository } from './infrastructure/postgres/PostgresAttachmentRepository.js';
 import { resolveJwtSecret } from './jwtSecret.js';
 
 const { NODE_ENV, JWT_SECRET, DATABASE_URL, ENABLE_DEV_TOKENS, SEED_DEMO_USERS, DEMO_PASSWORD, PORT = 3000, HOST = '127.0.0.1' } = process.env;
@@ -40,6 +42,7 @@ if (DATABASE_URL) {
     teamRepository: new PostgresTeamRepository(pool),
     sprintRepository: new PostgresSprintRepository(pool),
     notificationRepository: new PostgresNotificationRepository(pool),
+    attachmentRepository: new PostgresAttachmentRepository(pool),
   };
   console.log('PostgreSQL ligado');
 } else {
@@ -52,6 +55,7 @@ if (DATABASE_URL) {
     teamRepository: new InMemoryTeamRepository(),
     sprintRepository: new InMemorySprintRepository(),
     notificationRepository: new InMemoryNotificationRepository(),
+    attachmentRepository: new InMemoryAttachmentRepository(),
   };
   console.warn('DATABASE_URL não definido: a usar memória (os dados perdem-se ao reiniciar)');
 }

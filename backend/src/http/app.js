@@ -17,6 +17,8 @@ import { ListNotifications, MarkNotificationRead } from '../usecases/Notificatio
 import { InMemoryTeamRepository } from '../infrastructure/InMemoryTeamRepository.js';
 import { InMemorySprintRepository } from '../infrastructure/InMemorySprintRepository.js';
 import { InMemoryNotificationRepository } from '../infrastructure/InMemoryNotificationRepository.js';
+import { InMemoryAttachmentRepository } from '../infrastructure/InMemoryAttachmentRepository.js';
+import { MAX_ATTACHMENT_BYTES } from '../domain/Attachment.js';
 import { LogEmailSender } from '../infrastructure/LogEmailSender.js';
 import { GetMetrics } from '../usecases/GetMetrics.js';
 import { CreateMilestone } from '../usecases/CreateMilestone.js';
@@ -64,6 +66,7 @@ export function createApp({
   teamRepository = new InMemoryTeamRepository(),
   sprintRepository = new InMemorySprintRepository(),
   notificationRepository = new InMemoryNotificationRepository(),
+  attachmentRepository = new InMemoryAttachmentRepository(),
   emailSender = new LogEmailSender(),
   revokedTokenRepository = new InMemoryRevokedTokenRepository(),
   jwtSecret,
@@ -80,7 +83,11 @@ export function createApp({
     res.set({ 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store' });
     next();
   });
-  app.use(express.json());
+  // O anexo vai em base64 dentro do JSON (+33%): o limite do corpo cobre os 2 MB do ficheiro. shortcut: upload multipart/em streaming se os anexos crescerem.
+  // Só a submissão de pedidos aceita corpos grandes; nas outras rotas fica o limite normal (100 kB).
+  const bigJson = express.json({ limit: Math.ceil((MAX_ATTACHMENT_BYTES * 4) / 3) + 4096 });
+  const smallJson = express.json();
+  app.use((req, res, next) => (req.method === 'POST' && req.path === '/api/features' ? next() : smallJson(req, res, next)));
 
   const auth = authenticate(jwtSecret, revokedTokenRepository, { allowUnrevocable: allowUnrevocableTokens });
   const limitLogin = rateLimit({ ...rateLimits.login, key: (req) => `${req.ip}|${String(req.body?.email ?? '').toLowerCase()}` });
@@ -96,8 +103,8 @@ export function createApp({
     res.cookie(SESSION_COOKIE, token, remember === true ? { ...cookie, maxAge: SESSION_HOURS * 3600 * 1000 } : cookie);
     return { user };
   };
-  const submitFeature = new SubmitFeature(featureRepository);
-  const listFeatures = new ListFeatures(featureRepository);
+  const submitFeature = new SubmitFeature(featureRepository, attachmentRepository);
+  const listFeatures = new ListFeatures(featureRepository, attachmentRepository);
   const voteFeature = new VoteFeature(featureRepository);
   const prioritizeBacklog = new PrioritizeBacklogAI(featureRepository, estimator);
   const reviewFeature = new ReviewFeature(featureRepository);
@@ -162,12 +169,21 @@ export function createApp({
   });
 
   // UC1 / US2: só o Customer submete. ?confirm=true avança apesar do aviso de duplicado.
-  app.post('/api/features', auth, requireRole(Role.CUSTOMER), async (req, res) => {
+  app.post('/api/features', auth, requireRole(Role.CUSTOMER), bigJson, async (req, res) => {
     const feature = await submitFeature.execute(
       { ...req.body, submitterId: req.user.sub },
       { confirmDuplicate: req.query.confirm === 'true' },
     );
     res.status(201).json(feature);
+  });
+
+  // US2 CA4: descarregar o anexo. Só a equipa e quem submeteu o pedido; sai sempre como descarga, nunca é aberto no browser.
+  app.get('/api/features/:id/attachment', auth, async (req, res) => {
+    const feature = await featureRepository.findById(uuidParam(req.params.id));
+    const allowed = feature && (req.user.role !== Role.CUSTOMER || feature.submitterId === req.user.sub);
+    const attachment = allowed && (await attachmentRepository.find(feature.id));
+    if (!attachment) throw new NotFoundError();
+    res.attachment(attachment.name).type(attachment.type).send(attachment.data); // attachment() trata acentos e símbolos no nome
   });
 
   // UC5 / US5: votar (ou retirar o voto se já tinha votado).
@@ -318,6 +334,7 @@ export function createApp({
     }
     if (err instanceof NotFoundError) return res.status(404).json({ error: 'NOT_FOUND' });
     if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'BAD_JSON' });
+    if (err.type === 'entity.too.large') return res.status(413).json({ error: 'VALIDATION', fields: { attachment: 'máximo 2 MB' } });
     console.error(err);
     res.status(500).json({ error: 'INTERNAL' });
   });

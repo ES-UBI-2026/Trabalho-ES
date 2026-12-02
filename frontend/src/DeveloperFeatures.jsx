@@ -1,5 +1,6 @@
 import { STATUS_LABEL, matchesQuery } from './labels.js';
 import { useFeatures } from './useFeatures.js';
+import Loading from './Loading.jsx';
 
 // Backlog do developer e do Scrum Master: veem os pedidos e abrem o detalhe, onde comentam (UC7 / US7).
 export default function DeveloperFeatures({ api, query = '', onQuery, onOpen }) {
@@ -15,7 +16,7 @@ export default function DeveloperFeatures({ api, query = '', onQuery, onOpen }) 
       </div>
     );
   }
-  if (items === null) return <p className="state">A carregar funcionalidades…</p>;
+  if (items === null) return <Loading label="A carregar funcionalidades…" />;
 
   const visible = items.filter((f) => matchesQuery(f, query));
   return (

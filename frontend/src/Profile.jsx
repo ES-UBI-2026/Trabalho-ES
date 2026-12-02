@@ -1,6 +1,7 @@
 import { useCallback } from 'react';
 import { ROLE_TITLE } from './labels.js';
 import { useList } from './useFeatures.js';
+import Loading from './Loading.jsx';
 
 // Perfil de um membro da equipa (a ligação de uma menção com @, US7 CA2): nome, perfil e equipas.
 export default function Profile({ api, id, onBack }) {
@@ -23,7 +24,7 @@ export default function Profile({ api, id, onBack }) {
           </button>
         </div>
       ) : person === null ? (
-        <p className="state">A carregar o perfil…</p>
+        <Loading label="A carregar o perfil…" />
       ) : (
         <>
           <h2>{person.name}</h2>

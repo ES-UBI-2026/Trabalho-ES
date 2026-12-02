@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { STATUS_LABEL, matchesQuery } from './labels.js';
 import { useFeatures } from './useFeatures.js';
+import Loading from './Loading.jsx';
 
 const byVotes = (a, b) => b.votes - a.votes || new Date(b.createdAt) - new Date(a.createdAt);
 const byDate = (a, b) => new Date(b.createdAt) - new Date(a.createdAt);
@@ -11,7 +12,7 @@ const TABS = [
 ];
 
 // UC5 / US5 (M5): lista pública de pedidos, com botão para votar (ou retirar o voto).
-// Os pedidos rejeitados não aparecem: já não vão ser desenvolvidos e não aceitam votos. canVote false: só o Customer vota.
+// Os pedidos rejeitados não aparecem: já não vão ser desenvolvidos e não aceitam votos. canVote false: só o Customer (e o Administrador) votam.
 export default function FeatureList({ api, title = 'Pedidos', canVote = true, searchBox = false, query = '', onQuery }) {
   const { items, setItems, error, reload } = useFeatures(api);
   const [voteError, setVoteError] = useState(false);
@@ -41,7 +42,7 @@ export default function FeatureList({ api, title = 'Pedidos', canVote = true, se
       </div>
     );
   }
-  if (items === null) return <p className="state">A carregar pedidos…</p>;
+  if (items === null) return <Loading label="A carregar pedidos…" />;
 
   const current = TABS.find((t) => t.id === tab);
   const open = items.filter((f) => f.status !== 'REJEITADO');
@@ -96,7 +97,8 @@ export default function FeatureList({ api, title = 'Pedidos', canVote = true, se
                 className={f.votedByMe ? 'vote on' : 'vote'}
                 aria-pressed={f.votedByMe}
                 aria-label={`${f.votedByMe ? 'Retirar voto de' : 'Votar em'} ${f.title}`}
-                disabled={!canVote}
+                disabled={!canVote || f.mine}
+                title={f.mine ? 'Não pode votar no seu próprio pedido' : undefined}
                 onClick={() => vote(f.id)}
               >
                 <span aria-hidden="true">▲</span>

@@ -61,3 +61,11 @@ export class CapacityExceededError extends Error {
     Object.assign(this, { used, capacity, needed });
   }
 }
+
+// Recuperar a palavra-passe: a ligação não existe, já foi usada ou expirou (uma mensagem só, para não dar pistas).
+export class InvalidResetTokenError extends Error {
+  constructor() {
+    super('Ligação inválida ou expirada');
+    this.name = 'InvalidResetTokenError';
+  }
+}

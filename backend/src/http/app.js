@@ -8,6 +8,7 @@ import { PrioritizeBacklogAI } from '../usecases/PrioritizeBacklogAI.js';
 import { ReviewFeature } from '../usecases/ReviewFeature.js';
 import { AdvanceFeature } from '../usecases/AdvanceFeature.js';
 import { SetManualPriority } from '../usecases/SetManualPriority.js';
+import { SetEstimate } from '../usecases/SetEstimate.js';
 import { CreateSprint, CreateTeam, DeleteSprint, DeleteTeam, ListDevelopers, ListSprints, ListTeams, UpdateSprint, UpdateTeam } from '../usecases/Teams.js';
 import { AssignFeatureToTeam } from '../usecases/AssignFeatureToTeam.js';
 import { UnassignFeature } from '../usecases/UnassignFeature.js';
@@ -25,6 +26,8 @@ import { LogEmailSender } from '../infrastructure/LogEmailSender.js';
 import { GetMetrics } from '../usecases/GetMetrics.js';
 import { ChangeUserRole, ListUsers } from '../usecases/Admin.js';
 import { GetMyProfile } from '../usecases/MyProfile.js';
+import { RequestPasswordReset, ResetPassword } from '../usecases/PasswordReset.js';
+import { InMemoryPasswordResetRepository } from '../infrastructure/InMemoryPasswordResetRepository.js';
 import { CreateMilestone } from '../usecases/CreateMilestone.js';
 import { ListMilestones } from '../usecases/ListMilestones.js';
 import { AssignFeatureToMilestone, UnassignFeatureFromMilestone } from '../usecases/AssignFeatureToMilestone.js';
@@ -41,8 +44,9 @@ import {
   InvalidCredentialsError,
   ForbiddenError,
   CapacityExceededError,
+  InvalidResetTokenError,
 } from '../domain/errors.js';
-import { Role } from '../domain/enums.js';
+import { Role, STAFF_ROLES } from '../domain/enums.js';
 import { HeuristicEstimator } from '../infrastructure/ai/HeuristicEstimator.js';
 import { InMemoryMilestoneRepository } from '../infrastructure/InMemoryMilestoneRepository.js';
 import { InMemoryCommentRepository } from '../infrastructure/InMemoryCommentRepository.js';
@@ -73,18 +77,30 @@ export function createApp({
   attachmentRepository = new InMemoryAttachmentRepository(),
   emailSender = new LogEmailSender(),
   revokedTokenRepository = new InMemoryRevokedTokenRepository(),
+  passwordResetRepository = new InMemoryPasswordResetRepository(),
+  appUrl = 'http://localhost:5173', // endereço da interface, para a ligação do email de recuperação
   jwtSecret,
   estimator = new HeuristicEstimator(),
   enableDevTokens = false,
   secureCookies = false, // true só com HTTPS (produção)
   allowUnrevocableTokens = false, // só para testes: aceita tokens sem identificador
   // Tentativas de entrada por IP e email (15 minutos) e contas novas por IP (1 hora).
-  rateLimits = { login: { windowMs: 15 * 60_000, max: 10 }, register: { windowMs: 60 * 60_000, max: 10 } },
+  trustProxy = false, // número de proxies à frente da API (para o IP certo nos limites); 0/false se não há
+  rateLimits = { login: { windowMs: 15 * 60_000, max: 10 }, loginIp: { windowMs: 15 * 60_000, max: 60 }, register: { windowMs: 60 * 60_000, max: 10 }, recovery: { windowMs: 15 * 60_000, max: 5 } },
 }) {
   const app = express();
   app.disable('x-powered-by');
+  if (trustProxy) app.set('trust proxy', trustProxy);
   app.use((req, res, next) => {
-    res.set({ 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store' });
+    res.set({
+      'X-Content-Type-Options': 'nosniff',
+      'X-Frame-Options': 'DENY',
+      'Referrer-Policy': 'no-referrer',
+      'Cache-Control': 'no-store',
+      'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+      'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'", // a API só devolve JSON e descargas
+      ...(secureCookies ? { 'Strict-Transport-Security': 'max-age=15552000; includeSubDomains' } : {}), // só com HTTPS (produção)
+    });
     next();
   });
   // O anexo vai em base64 dentro do JSON (+33%): o limite do corpo cobre os 2 MB do ficheiro. shortcut: upload multipart/em streaming se os anexos crescerem.
@@ -95,7 +111,13 @@ export function createApp({
 
   const auth = authenticate(jwtSecret, revokedTokenRepository, { allowUnrevocable: allowUnrevocableTokens, users: userRepository });
   const limitLogin = rateLimit({ ...rateLimits.login, key: (req) => `${req.ip}|${String(req.body?.email ?? '').toLowerCase()}` });
+  // Tentar muitos emails diferentes a partir do mesmo IP também tem limite.
+  const limitLoginIp = rateLimit(rateLimits.loginIp ?? { windowMs: 15 * 60_000, max: 60 });
   const limitRegister = rateLimit(rateLimits.register);
+  // Recuperar a palavra-passe: poucos pedidos por IP e email (evita encher a caixa de alguém), e poucas tentativas de adivinhar a ligação.
+  const recovery = rateLimits.recovery ?? { windowMs: 15 * 60_000, max: 5 };
+  const limitForgot = rateLimit({ ...recovery, key: (req) => `${req.ip}|${String(req.body?.email ?? '').toLowerCase()}` });
+  const limitReset = rateLimit({ ...recovery, max: recovery.max * 2 });
   const registerUser = new RegisterUser(userRepository);
   const loginUser = new LoginUser(userRepository);
   const SESSION_HOURS = 8;
@@ -103,7 +125,7 @@ export function createApp({
   const cookie = { httpOnly: true, sameSite: 'strict', secure: secureCookies, path: '/api' };
   // O token nunca vai no corpo da resposta. Sem "Manter sessão iniciada", o cookie acaba quando o browser fecha.
   const startSession = (res, user, remember) => {
-    const token = jwt.sign({ sub: user.id, role: user.role, name: user.name }, jwtSecret, { expiresIn: `${SESSION_HOURS}h`, jwtid: randomUUID() });
+    const token = jwt.sign({ sub: user.id, role: user.role, name: user.name }, jwtSecret, { algorithm: 'HS256', expiresIn: `${SESSION_HOURS}h`, jwtid: randomUUID() });
     res.cookie(SESSION_COOKIE, token, remember === true ? { ...cookie, maxAge: SESSION_HOURS * 3600 * 1000 } : cookie);
     return { user };
   };
@@ -111,10 +133,11 @@ export function createApp({
   const listFeatures = new ListFeatures(featureRepository, attachmentRepository);
   const voteFeature = new VoteFeature(featureRepository);
   const prioritizeBacklog = new PrioritizeBacklogAI(featureRepository, estimator);
-  const reviewFeature = new ReviewFeature(featureRepository);
-  const advanceFeature = new AdvanceFeature(featureRepository, teamRepository);
   const setManualPriority = new SetManualPriority(featureRepository);
+  const setEstimate = new SetEstimate(featureRepository);
   const notifier = new Notifier(notificationRepository, userRepository, emailSender);
+  const reviewFeature = new ReviewFeature(featureRepository, notifier);
+  const advanceFeature = new AdvanceFeature(featureRepository, teamRepository, notifier);
   const assignToTeam = new AssignFeatureToTeam({ featureRepository, teamRepository, sprintRepository, estimator, notifier });
   const unassignFeature = new UnassignFeature({ featureRepository, notifier });
   const updateDetails = new UpdateFeatureDetails(featureRepository);
@@ -129,12 +152,14 @@ export function createApp({
   const listDevelopers = new ListDevelopers(userRepository);
   const addDependency = new AddDependency(featureRepository);
   const removeDependency = new RemoveDependency(featureRepository);
-  const getRoadmap = new GetRoadmap(featureRepository, sprintRepository);
+  const getRoadmap = new GetRoadmap(featureRepository, sprintRepository, milestoneRepository);
   const listNotifications = new ListNotifications(notificationRepository);
   const markNotificationRead = new MarkNotificationRead(notificationRepository);
   const getMetrics = new GetMetrics(featureRepository, teamRepository);
   const listUsers = new ListUsers(userRepository);
   const getMyProfile = new GetMyProfile({ userRepository, teamRepository, featureRepository });
+  const requestPasswordReset = new RequestPasswordReset({ userRepository, resetRepository: passwordResetRepository, emailSender, appUrl });
+  const resetPassword = new ResetPassword({ userRepository, resetRepository: passwordResetRepository });
   const changeUserRole = new ChangeUserRole({ userRepository, teamRepository, featureRepository });
   const createMilestone = new CreateMilestone(milestoneRepository);
   const listMilestones = new ListMilestones(milestoneRepository, featureRepository);
@@ -154,7 +179,7 @@ export function createApp({
     res.status(201).json(startSession(res, user, req.body?.remember));
   });
 
-  app.post('/api/auth/login', limitLogin, async (req, res) => {
+  app.post('/api/auth/login', limitLoginIp, limitLogin, async (req, res) => {
     const user = await loginUser.execute(req.body ?? {});
     res.json(startSession(res, user, req.body?.remember));
   });
@@ -162,6 +187,19 @@ export function createApp({
   // Quem é o utilizador da sessão deste browser: o ecrã confirma que ainda é o que mostra (o cookie é partilhado entre separadores).
   app.get('/api/auth/me', auth, (req, res) => {
     res.json({ user: { id: req.user.sub, name: req.user.name, role: req.user.role } });
+  });
+
+  // "Esqueci-me da palavra-passe": responde sempre 202, exista a conta ou não, e sem esperar pelo envio do email
+  // (assim nem a resposta nem o tempo que demora revelam se o email tem conta).
+  app.post('/api/auth/forgot-password', limitForgot, (req, res) => {
+    requestPasswordReset.execute({ email: req.body?.email }).catch((err) => console.error('Falha ao enviar o email de recuperação:', err.message));
+    res.status(202).json({ ok: true });
+  });
+
+  // A ligação do email: define a palavra-passe nova.
+  app.post('/api/auth/reset-password', limitReset, async (req, res) => {
+    await resetPassword.execute({ token: req.body?.token, password: req.body?.password });
+    res.status(204).end();
   });
 
   // O perfil de quem tem a sessão iniciada (qualquer perfil): o menu do utilizador abre este ecrã.
@@ -174,7 +212,7 @@ export function createApp({
   app.post('/api/auth/logout', async (req, res) => {
     let session = null;
     try {
-      session = jwt.verify(readToken(req), jwtSecret);
+      session = jwt.verify(readToken(req), jwtSecret, { algorithms: ['HS256'] });
     } catch {
       // sem sessão válida não há nada para anular
     }
@@ -212,17 +250,22 @@ export function createApp({
 
   // Aprovar ou rejeitar um pedido em análise: a Product Owner e o Scrum Master.
   app.patch('/api/features/:id/status', auth, requireRole(Role.PRODUCT_OWNER, Role.SCRUM_MASTER), async (req, res) => {
-    res.json(await reviewFeature.execute({ featureId: uuidParam(req.params.id), status: req.body?.status, reason: req.body?.reason }));
+    res.json(await reviewFeature.execute({ featureId: uuidParam(req.params.id), status: req.body?.status, reason: req.body?.reason, userId: req.user.sub }));
   });
 
   // O developer começa e conclui pedidos aprovados; as datas alimentam as métricas (US6).
   app.patch('/api/features/:id/progress', auth, requireRole(Role.SOFTWARE_DEVELOPER), async (req, res) => {
-    res.json(await advanceFeature.execute({ featureId: uuidParam(req.params.id), status: req.body?.status, userId: req.user.sub }));
+    res.json(await advanceFeature.execute({ featureId: uuidParam(req.params.id), status: req.body?.status, userId: req.user.sub, role: req.user.role }));
   });
 
   // US1 CA3: a Product Owner fixa a prioridade de um pedido à mão.
   app.patch('/api/features/:id/priority', auth, requireRole(Role.PRODUCT_OWNER), async (req, res) => {
     res.json(await setManualPriority.execute({ featureId: uuidParam(req.params.id), priorityScore: req.body?.priorityScore, userId: req.user.sub }));
+  });
+
+  // A Product Owner corrige o esforço e o impacto de um pedido por decidir ou por começar.
+  app.patch('/api/features/:id/estimate', auth, requireRole(Role.PRODUCT_OWNER), async (req, res) => {
+    res.json(await setEstimate.execute({ featureId: uuidParam(req.params.id), effort: req.body?.effort, impact: req.body?.impact }));
   });
 
   // UC6 / US6: Lead Time e Cycle Time, só para o Scrum Master.
@@ -243,7 +286,7 @@ export function createApp({
 
   // UC8 / US8: milestones do Roadmap. Qualquer utilizador autenticado vê; só a PO cria e associa.
   app.get('/api/milestones', auth, async (req, res) => {
-    res.json(await listMilestones.execute());
+    res.json(await listMilestones.execute({ role: req.user.role, userId: req.user.sub }));
   });
 
   app.post('/api/milestones', auth, requireRole(Role.PRODUCT_OWNER), async (req, res) => {
@@ -278,7 +321,7 @@ export function createApp({
   });
 
   // US3: sprints, equipas e atribuição (a PO planeia; a equipa consulta).
-  const STAFF = [Role.PRODUCT_OWNER, Role.SOFTWARE_DEVELOPER, Role.SCRUM_MASTER];
+  const STAFF = STAFF_ROLES;
   app.get('/api/sprints', auth, requireRole(...STAFF), async (req, res) => {
     res.json(await listSprints.execute());
   });
@@ -351,10 +394,10 @@ export function createApp({
   });
 
   // Notificações do próprio utilizador.
-  app.get('/api/notifications', auth, requireRole(...STAFF), async (req, res) => {
+  app.get('/api/notifications', auth, requireRole(...STAFF, Role.CUSTOMER), async (req, res) => {
     res.json(await listNotifications.execute({ userId: req.user.sub }));
   });
-  app.post('/api/notifications/:id/read', auth, requireRole(...STAFF), async (req, res) => {
+  app.post('/api/notifications/:id/read', auth, requireRole(...STAFF, Role.CUSTOMER), async (req, res) => {
     await markNotificationRead.execute({ id: uuidParam(req.params.id), userId: req.user.sub });
     res.status(204).end();
   });
@@ -373,7 +416,7 @@ export function createApp({
       if (!Object.values(Role).includes(role)) return res.status(400).json({ error: 'ROLE_INVALID' });
       if (user !== undefined && !DEV_USER.test(user)) return res.status(400).json({ error: 'USER_INVALID' });
       const sub = `dev-${user ?? role.toLowerCase()}`;
-      res.json({ token: jwt.sign({ sub, role }, jwtSecret, { expiresIn: '8h', jwtid: randomUUID() }), sub, role });
+      res.json({ token: jwt.sign({ sub, role }, jwtSecret, { algorithm: 'HS256', expiresIn: '8h', jwtid: randomUUID() }), sub, role });
     });
   }
 
@@ -383,6 +426,7 @@ export function createApp({
     if (err instanceof DuplicateError) return res.status(409).json({ error: 'DUPLICATE', duplicates: err.duplicates });
     if (err instanceof InvalidStateError) return res.status(409).json({ error: 'INVALID_STATE', message: err.message });
     if (err instanceof EmailTakenError) return res.status(409).json({ error: 'EMAIL_TAKEN', message: err.message });
+    if (err instanceof InvalidResetTokenError) return res.status(400).json({ error: 'INVALID_TOKEN', message: err.message });
     if (err instanceof InvalidCredentialsError) return res.status(401).json({ error: 'INVALID_CREDENTIALS', message: err.message });
     if (err instanceof ForbiddenError) return res.status(403).json({ error: 'FORBIDDEN', message: err.message });
     if (err instanceof CapacityExceededError) {

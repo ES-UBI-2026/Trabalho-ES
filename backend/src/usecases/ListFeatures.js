@@ -1,7 +1,6 @@
-import { FeatureStatus, Role } from '../domain/enums.js';
+import { FeatureStatus, STAFF_ROLES as STAFF } from '../domain/enums.js';
 import { InMemoryAttachmentRepository } from '../infrastructure/InMemoryAttachmentRepository.js';
 
-const STAFF = [Role.PRODUCT_OWNER, Role.SOFTWARE_DEVELOPER, Role.SCRUM_MASTER, Role.ADMIN];
 // O que um Cliente pode ver de um pedido: nada interno (pontuação, impacto, esforço, quem o submeteu).
 const PUBLIC_FIELDS = ['id', 'title', 'description', 'category', 'tags', 'status', 'createdAt', 'milestoneId'];
 const pick = (feature) => Object.fromEntries(PUBLIC_FIELDS.map((field) => [field, feature[field]]));

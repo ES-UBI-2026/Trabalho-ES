@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import { points } from './labels.js';
 import { useFeatures, useList } from './useFeatures.js';
+import Loading from './Loading.jsx';
 
 const FIELD = { name: 'Nome', startsOn: 'Início', endsOn: 'Fim', capacityPoints: 'Capacidade', memberIds: 'Developers' };
 const problems = (fields) => Object.entries(fields ?? {}).map(([f, m]) => `${FIELD[f] ?? f}: ${m}`).join('. ');
@@ -279,7 +280,7 @@ export default function SprintBacklog({ api }) {
       </div>
     );
   }
-  if (sprints.items === null || features.items === null || developers.items === null) return <p className="state">A carregar o planeamento…</p>;
+  if (sprints.items === null || features.items === null || developers.items === null) return <Loading label="A carregar o planeamento…" />;
 
   const teamList = teams.items ?? [];
   const nameOf = new Map(teamList.flatMap((t) => t.members.map((m) => [m.id, m.name])));

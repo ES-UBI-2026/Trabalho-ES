@@ -21,7 +21,7 @@ A interface segue o protótipo final (14 ecrãs). A comparação ecrã a ecrã e
 | US4 Roadmap (UC4, M4) | feito (CA1, CA2: dependências sem ciclos e filtro por sprint) | feito (diagrama com setas) | sim |
 | Notificações (Notification Service) | feito (a atribuição notifica o developer; o email é simulado) | feito (total por ler na sidebar) | sim |
 
-Começar um pedido é a Product Owner atribuí-lo a uma equipa (passa a "Em desenvolvimento"); o developer atribuído conclui-o no detalhe do pedido. São estas datas que dão o Lead Time e o Cycle Time do Dashboard. O pedido aceita um anexo (PNG, JPEG, PDF ou texto, até 2 MB), guardado na base de dados. O Scrum Master também aprova e rejeita pedidos em análise (a ordem do backlog e a atribuição continuam só da Product Owner). A Product Owner também edita e apaga sprints e equipas (só os que não têm pedidos atribuídos), desfaz uma atribuição (o pedido volta a Aprovado), o detalhe do pedido tem história, critérios e ligações, e o Dashboard mostra a carga por equipa. Por fazer: recuperar a palavra-passe e o envio de emails a sério (hoje escreve na consola).
+Começar um pedido é a Product Owner atribuí-lo a uma equipa (passa a "Em desenvolvimento"); o developer atribuído conclui-o no detalhe do pedido. São estas datas que dão o Lead Time e o Cycle Time do Dashboard. O pedido aceita um anexo (PNG, JPEG, PDF ou texto, até 2 MB), guardado na base de dados. O Scrum Master também aprova e rejeita pedidos em análise (a ordem do backlog e a atribuição continuam só da Product Owner). A Product Owner também edita e apaga sprints e equipas (só os que não têm pedidos atribuídos), desfaz uma atribuição (o pedido volta a Aprovado), o detalhe do pedido tem história, critérios e ligações, e o Dashboard mostra a carga por equipa. A palavra-passe recupera-se por email (ligação de uso único, válida uma hora). Por fazer: nada dos critérios; o que falta está em "Limitações".
 
 **Perfis** (quem cria uma conta fica sempre Cliente; as contas dos outros perfis são as de demonstração): o Cliente submete, vota e vê os seus pedidos, no telemóvel (barra inferior) ou no computador (secções em cima); a Product Owner vê o backlog, sugere e aplica a ordem, fixa prioridades, aprova ou rejeita, gere as milestones e planeia o sprint (equipas e atribuição); o Developer vê o backlog e o Roadmap, comenta, liga as dependências e conclui os pedidos que lhe foram atribuídos; o Scrum Master vê o backlog, comenta e consulta o Dashboard (a Product Owner também comenta). Todos os perfis da equipa têm Roadmap e Notificações.
 
@@ -62,6 +62,8 @@ Testes: `npm test` em cada pasta.
 
 **Contas:** com `SEED_DEMO_USERS=true` (já vem no `.env.example`) a API cria as quatro personas do protótipo e uma conta de Administrador (`admin@roadflow.pt`): `helena@roadflow.pt` (Cliente), `sofia@roadflow.pt` (Product Owner), `tiago@roadflow.pt` (Developer) e `ricardo@roadflow.pt` (Scrum Master). O Administrador tem acesso a tudo e, na área "Administração", atribui o perfil de cada conta (quem cria conta fica sempre Cliente); a mudança vale logo. A palavra-passe é a de `DEMO_PASSWORD`, no `.env`. Também se pode criar uma conta nova no ecrã "Criar conta".
 
+**Email e recuperação da palavra-passe:** em "Entrar", "Esqueci-me da palavra-passe" pede o email; se a conta existir, a API envia uma ligação (`/?reset=...`) que vale **uma vez e uma hora**, e a resposta é igual exista a conta ou não. Depois de repor, as sessões abertas antes deixam de valer. Para o email ser enviado a sério, defina no `backend/.env` o `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS` e `SMTP_FROM` (e o `APP_URL`, o endereço da interface); as notificações passam a ir por email também. **Sem `SMTP_HOST`** o email escreve-se na consola da API, com a ligação, o que serve para a demonstração.
+
 ### Com PostgreSQL (opcional)
 
 Sem `DATABASE_URL` a API guarda tudo em memória (perde os dados e as contas ao reiniciar). Para usar a base de dados:
@@ -76,10 +78,12 @@ Depois descomenta `DATABASE_URL` no `backend/.env`. Para correr os testes de Pos
 $env:TEST_DATABASE_URL="postgres://roadflow_user:roadflow_password@localhost:5432/roadflow_db"; npm test
 ```
 
+Ou, com o `TEST_DATABASE_URL` já no `backend/.env`: `npm run test:db` (nenhum teste fica saltado).
+
 ## Atalhos conscientes (marcados no código com `shortcut:`)
 
-- **Perfil no registo:** quem cria a conta escolhe o perfil (como no protótipo). Num sistema real seria atribuído por um administrador.
-- **Entrar sem limite de tentativas** nem recuperação da palavra-passe ("Esqueci-me da palavra-passe" aparece desativado).
+- **Perfil no registo:** quem cria a conta começa sempre como Cliente; o Administrador atribui os outros perfis.
+- A recuperação da palavra-passe só chega ao email se configurar o SMTP (ver abaixo); sem isso, a ligação aparece na consola da API.
 - **Sessão:** o JWT vai num cookie `HttpOnly` e `SameSite=Strict` (com `Secure` em produção), que o JavaScript da página não lê. "Sair" anula o token no servidor, por isso uma cópia dele deixa de funcionar; no browser só se guardam os dados do utilizador. Há um cookie por browser: para ter duas contas abertas ao mesmo tempo, usa uma janela privada (num segundo separador normal, o primeiro volta ao ecrã Entrar em vez de agir como a conta nova).
 - **Dados por perfil:** a API só devolve ao Cliente os pedidos não rejeitados e os seus; a pontuação, o impacto, o esforço e quem submeteu cada pedido ficam só para a equipa.
 - **Limites:** no máximo 10 tentativas de entrada por IP e email em 15 minutos, e 10 contas novas por IP numa hora (contadores em memória; devolve 429). A API manda cabeçalhos de proteção e não anuncia a framework.
@@ -87,7 +91,10 @@ $env:TEST_DATABASE_URL="postgres://roadflow_user:roadflow_password@localhost:543
 - **API só local:** escuta em `127.0.0.1` (`HOST`); com o registo aberto, expô-la à rede deixaria qualquer pessoa criar uma conta de Product Owner.
 - **IA simulada:** `HeuristicEstimator` dá impacto e esforço fixos por categoria; a fórmula de prioridade é real. Trocar por uma chamada à LLM API.
 - **Títulos duplicados:** comparação por igualdade (sem maiúsculas, acentos e espaços extra).
-- **Milestones:** escolhe-se a funcionalidade e depois a milestone, em vez de arrastar e largar.
+- **Milestones:** arrastam-se as funcionalidades entre colunas (ou escolhe-se a funcionalidade e depois a milestone). Não há botão para apagar ou editar uma milestone.
+- **Produção:** `NODE_ENV=production` (cookie `Secure`, HSTS), `TRUST_PROXY=1` se há um proxy com HTTPS à frente (para o IP certo nos limites) e `FRONTEND_DIST=../frontend/dist` para a API servir a interface compilada (`npm run build` no frontend) no mesmo endereço. O limite de entradas é também por IP (60 em 15 minutos), além do de IP e email.
+- **Lista de pedidos sem paginação:** a lista, as métricas e o Roadmap carregam todos os pedidos; chega para o âmbito do projeto.
+- **Registo:** revela se um email já tem conta; os contadores dos limites perdem-se ao reiniciar a API.
 - **Comentários:** o autor aparece pelo nome da conta. Escrever `@` sugere os nomes da equipa; quem é mencionado recebe uma notificação e o `@Nome` passa a ser uma ligação ao perfil (nome, perfil e equipas). Só se mencionam developers, Product Owners e Scrum Masters.
 - **PDF das métricas:** é feito no próprio browser, só com texto (sem gráficos), para não acrescentar bibliotecas.
 - **Tokens de desenvolvimento** (`GET /api/dev/token`, `ENABLE_DEV_TOKENS`): só para testes, vêm desligados e o servidor recusa arrancar com eles em produção.

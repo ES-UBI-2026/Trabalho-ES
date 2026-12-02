@@ -2,6 +2,7 @@ import AttachmentLink from './AttachmentLink.jsx';
 import { STATUS_LABEL } from './labels.js';
 import { timeAgo } from './time.js';
 import { useFeatures, useList } from './useFeatures.js';
+import Loading from './Loading.jsx';
 
 const votesText = (n) => `${n} ${n === 1 ? 'voto' : 'votos'}`;
 
@@ -20,7 +21,7 @@ export default function MyRequests({ api, onNew, now = new Date() }) {
       </div>
     );
   }
-  if (items === null) return <p className="state">A carregar os seus pedidos…</p>;
+  if (items === null) return <Loading label="A carregar os seus pedidos…" />;
 
   const releaseTitle = new Map((milestones.items ?? []).map((m) => [m.id, m.title]));
   const mine = items.filter((f) => f.mine).sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));

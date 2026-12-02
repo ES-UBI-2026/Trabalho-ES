@@ -67,3 +67,61 @@ test('o Scrum Master também aprova e rejeita; o developer continua sem poder', 
   assert.equal(rejected.status, 200);
   assert.equal((await rejected.json()).decisionNote, 'Fora do âmbito');
 });
+
+test('aprovar ou rejeitar avisa o Cliente que submeteu o pedido, que vê o aviso nas suas notificações', async () => {
+  const a = await submit('Aviso aprovado');
+  const b = await submit('Aviso rejeitado');
+  await decide(a, 'APROVADO');
+  await app.call('PATCH', `/api/features/${b}/status`, { tk: po(), body: { status: 'REJEITADO', reason: 'fora do âmbito' } });
+
+  const res = await app.call('GET', '/api/notifications', { tk: customer() });
+  assert.equal(res.status, 200);
+  const messages = (await res.json()).items.map((n) => n.message);
+  assert.ok(messages.some((m) => /Aviso aprovado.*aprovado/.test(m)));
+  assert.ok(messages.some((m) => /Aviso rejeitado.*rejeitado: fora do âmbito/.test(m)));
+});
+
+const estimate = (id, body, tk = po()) => app.call('PATCH', `/api/features/${id}/estimate`, { tk, body });
+
+test('a Product Owner corrige o esforço e o impacto, e a prioridade é recalculada; os valores inválidos e outros perfis são recusados', async () => {
+  const id = await submit('Estimativa manual');
+
+  const ok = await estimate(id, { effort: 8, impact: 'ALTO' });
+  assert.equal(ok.status, 200);
+  const f = await ok.json();
+  assert.deepEqual([f.effort, f.impact], [8, 85]);
+  assert.equal(f.priorityScore, Math.round(85 * 0.65 - 8 * 1.2)); // sem votos
+
+  assert.equal((await estimate(id, { effort: 0, impact: 'ALTO' })).status, 400);
+  assert.equal((await estimate(id, { effort: 20, impact: 'ALTO' })).status, 400);
+  assert.equal((await estimate(id, { effort: 3, impact: 'ENORME' })).status, 400);
+  assert.equal((await estimate(id, { effort: 3, impact: 'BAIXO' }, customer())).status, 403);
+  assert.equal((await estimate(id, { effort: 3, impact: 'BAIXO' }, token(Role.SCRUM_MASTER, 'ricardo'))).status, 403);
+  assert.equal((await estimate(id, { effort: 3, impact: 'BAIXO' }, token(Role.ADMIN, 'admin'))).status, 200);
+});
+
+test('um pedido já decidido ou em desenvolvimento não se volta a estimar', async () => {
+  const id = await submit('Estimativa depois de rejeitado');
+  await decide(id, 'REJEITADO');
+  assert.equal((await estimate(id, { effort: 3, impact: 'BAIXO' })).status, 409);
+});
+
+test('as respostas da API levam os cabeçalhos de segurança', async () => {
+  const res = await app.call('GET', '/api/features', { tk: customer() });
+  assert.match(res.headers.get('content-security-policy'), /default-src 'none'/);
+  assert.match(res.headers.get('permissions-policy'), /camera=\(\)/);
+  assert.equal(res.headers.get('x-frame-options'), 'DENY');
+});
+
+test('um Cliente não vê nas milestones os pedidos rejeitados de outros', async () => {
+  const { ListMilestones } = await import('../src/usecases/ListMilestones.js');
+  const milestones = { list: async () => [{ id: 'm', title: 'R1', releaseDate: '2027-01-01' }] };
+  const features = { list: async () => [
+    { id: 'a', title: 'Aprovado', status: 'APROVADO', milestoneId: 'm', submitterId: 'x' },
+    { id: 'r', title: 'Rejeitado de outro', status: 'REJEITADO', milestoneId: 'm', submitterId: 'x' },
+    { id: 'p', title: 'Rejeitado meu', status: 'REJEITADO', milestoneId: 'm', submitterId: 'eu' },
+  ] };
+  const titles = async (args) => (await new ListMilestones(milestones, features).execute(args))[0].features.map((f) => f.title);
+  assert.deepEqual(await titles({ role: 'CUSTOMER', userId: 'eu' }), ['Aprovado', 'Rejeitado meu']);
+  assert.equal((await titles({ role: 'PRODUCT_OWNER', userId: 'p' })).length, 3);
+});

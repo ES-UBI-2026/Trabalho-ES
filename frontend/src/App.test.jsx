@@ -66,7 +66,7 @@ test('a Product Owner entra com a sidebar: Backlog, Sprint, Roadmap, Milestones 
   for (const name of [/^Sprint/, /^Roadmap/, /^Notificações/, 'Milestones']) {
     expect(screen.getByRole('button', { name }).disabled).toBe(false);
   }
-  expect(screen.getByRole('button', { name: /^Dashboard/ }).disabled).toBe(true);
+  expect(screen.queryByRole('button', { name: /^Dashboard/ })).toBeNull(); // o item que o perfil não pode abrir não aparece
 
   await u.click(screen.getByRole('button', { name: 'Milestones' }));
   expect(await screen.findByRole('heading', { name: 'Milestones' })).toBeTruthy();
@@ -86,7 +86,7 @@ test('o Scrum Master abre o Dashboard com as métricas', async () => {
   expect(screen.getAllByText('30 h').length).toBeGreaterThan(0); // a média e o pedido
 });
 
-test('o Developer não gere milestones: o item aparece desativado', async () => {
+test('o Developer não gere milestones: o item não aparece', async () => {
   stubApi({ 'POST /api/auth/login': login(user('SOFTWARE_DEVELOPER', 'Tiago Silva')) });
   const u = userEvent.setup();
   render(<App />);
@@ -95,7 +95,7 @@ test('o Developer não gere milestones: o item aparece desativado', async () => 
 
   expect(await screen.findByRole('heading', { name: 'Backlog' })).toBeTruthy();
   expect(screen.getByText('Software Developer')).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'Milestones' }).disabled).toBe(true);
+  expect(screen.queryByRole('button', { name: 'Milestones' })).toBeNull();
 });
 
 test('"/" põe o foco na pesquisa da sidebar, mas não enquanto se escreve noutro campo', async () => {
@@ -212,7 +212,8 @@ test('o Developer abre o Roadmap, mas o Sprint é só da Product Owner', async (
   render(<App />);
   await signIn(u);
 
-  expect((await screen.findByRole('button', { name: /^Sprint/ })).disabled).toBe(true);
+  expect(await screen.findByRole('button', { name: /^Roadmap/ })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: /^Sprint/ })).toBeNull();
   await u.click(screen.getByRole('button', { name: /^Roadmap/ }));
   expect(await screen.findByRole('heading', { name: 'Roadmap' })).toBeTruthy();
 });
@@ -303,4 +304,54 @@ test('quando o Administrador muda o perfil da conta, o ecrã passa logo aos menu
 
   window.dispatchEvent(new Event('focus'));
   expect(await screen.findByRole('heading', { name: 'Backlog' })).toBeTruthy(); // já Product Owner
+});
+
+test('no Portal de pedidos só o Administrador pode votar; a Product Owner vê os votos sem o botão ativo', async () => {
+  const feature = { id: 'f1', title: 'Modo escuro', description: 'D', category: 'INTERFACE', tags: [], status: 'APROVADO', votes: 3, votedByMe: false, createdAt: new Date().toISOString() };
+  for (const [role, canVote] of [['ADMIN', true], ['PRODUCT_OWNER', false]]) {
+    const fetchMock = stubApi({
+      'POST /api/auth/login': login(user(role, 'Pessoa')),
+      'GET /api/features': respond(200, [feature]),
+      'POST /api/features/f1/votes': respond(200, { featureId: 'f1', votes: 4, voted: true }),
+    });
+    const u = userEvent.setup();
+    const { unmount } = render(<App />);
+    await signIn(u);
+    await u.click(await screen.findByRole('button', { name: 'Portal de pedidos' }));
+
+    const vote = await screen.findByRole('button', { name: 'Votar em Modo escuro' });
+    expect(vote.disabled).toBe(!canVote);
+    if (canVote) {
+      await u.click(vote);
+      expect(fetchMock).toHaveBeenCalledWith('/api/features/f1/votes', expect.objectContaining({ method: 'POST' }));
+    }
+    unmount();
+  }
+});
+
+test('o Administrador vê "Novo pedido" e "Os meus pedidos" na barra lateral e submete um pedido; os outros perfis não os veem', async () => {
+  const fetchMock = stubApi({
+    'POST /api/auth/login': login(user('ADMIN', 'Admin RoadFlow')),
+    'POST /api/features': respond(201, { id: 'novo', title: 'Do admin' }),
+  });
+  const u = userEvent.setup();
+  const { unmount } = render(<App />);
+  await signIn(u);
+
+  await u.click(await screen.findByRole('button', { name: 'Novo pedido' }));
+  expect(screen.getByRole('heading', { name: 'Novo pedido' })).toBeTruthy();
+  await u.type(screen.getByLabelText('Título'), 'Do admin');
+  await u.type(screen.getByLabelText('Descrição'), 'Feito pelo Administrador');
+  await u.click(screen.getByRole('button', { name: 'Submeter' }));
+  expect(fetchMock).toHaveBeenCalledWith('/api/features', expect.objectContaining({ method: 'POST' }));
+  expect(await screen.findByText('Obrigado! O seu pedido foi enviado.')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Os meus pedidos' })).toBeTruthy();
+  unmount();
+
+  stubApi({ 'POST /api/auth/login': login(user('PRODUCT_OWNER', 'Sofia')) });
+  render(<App />);
+  await signIn(userEvent.setup());
+  await screen.findByRole('heading', { name: 'Backlog' });
+  expect(screen.queryByRole('button', { name: 'Novo pedido' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Os meus pedidos' })).toBeNull();
 });

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { ROLE_TITLE } from './labels.js';
 import { useList } from './useFeatures.js';
+import Loading from './Loading.jsx';
 
 const ROLES = ['CUSTOMER', 'PRODUCT_OWNER', 'SOFTWARE_DEVELOPER', 'SCRUM_MASTER', 'ADMIN'];
 
@@ -39,7 +40,7 @@ export default function Admin({ api, user }) {
       </div>
     );
   }
-  if (users.items === null) return <p className="state">A carregar contas…</p>;
+  if (users.items === null) return <Loading label="A carregar contas…" />;
 
   return (
     <section>

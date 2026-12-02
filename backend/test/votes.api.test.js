@@ -11,7 +11,7 @@ const vote = (id, tk) => app.call('POST', `/api/features/${id}/votes`, { tk });
 
 before(async () => {
   app = await startApp();
-  const res = await app.call('POST', '/api/features', { tk: ana(), body: { title: 'Modo Escuro', description: 'Tema escuro' } });
+  const res = await app.call('POST', '/api/features', { tk: token(Role.CUSTOMER, 'bia'), body: { title: 'Modo Escuro', description: 'Tema escuro' } });
   featureId = (await res.json()).id;
 });
 after(() => app.close());
@@ -64,4 +64,13 @@ test('depois de rejeitado, votar devolve 409 e o contador não muda', async () =
   const list = await (await app.call('GET', '/api/features', { tk: token(Role.PRODUCT_OWNER) })).json();
   assert.equal(list.find((f) => f.id === id).votes, 0);
   assert.equal((await (await app.call('GET', '/api/features', { tk: rui() })).json()).some((f) => f.id === id), false); // o rejeitado já não aparece aos clientes
+});
+
+test('não se vota no próprio pedido', async () => {
+  const created = await app.call('POST', '/api/features', { tk: ana(), body: { title: 'Pedido da Ana', description: 'Ela não vota nele' } });
+  const { id } = await created.json();
+  const res = await vote(id, ana());
+  assert.equal(res.status, 409);
+  assert.match((await res.json()).message, /próprio pedido/);
+  assert.equal((await vote(id, rui())).status, 200);
 });

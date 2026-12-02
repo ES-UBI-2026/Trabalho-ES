@@ -1,6 +1,16 @@
 import { FeatureStatus } from '../domain/enums.js';
 import { CapacityExceededError, InvalidStateError, NotFoundError, ValidationError } from '../domain/errors.js';
 
+// shortcut: a fila é por processo; com várias instâncias da API a capacidade teria de ser verificada na base de dados.
+const queues = new Map();
+const inLine = (key, task) => {
+  const run = (queues.get(key) ?? Promise.resolve()).then(task, task);
+  const tail = run.catch(() => {});
+  queues.set(key, tail);
+  tail.then(() => queues.get(key) === tail && queues.delete(key));
+  return run;
+};
+
 // UC3 / US3: a PO atribui um pedido aprovado a uma equipa num sprint.
 // CA1: o pedido passa a "Em desenvolvimento". CA2: a equipa não pode passar a capacidade do sprint.
 // CA3: se houver developer atribuído, recebe uma notificação (e o email).
@@ -13,7 +23,12 @@ export class AssignFeatureToTeam {
     this.notifier = notifier;
   }
 
-  async execute({ featureId, teamId, sprintId, assigneeId: requested = null }) {
+  // Uma atribuição de cada vez por equipa e sprint: duas em simultâneo não passam as duas o limite de pontos.
+  execute(input) {
+    return inLine(`${input?.teamId}|${input?.sprintId}`, () => this.#assign(input));
+  }
+
+  async #assign({ featureId, teamId, sprintId, assigneeId: requested = null }) {
     if (requested !== null && typeof requested !== 'string') throw new ValidationError({ assigneeId: 'inválido' });
     const assigneeId = requested || null; // texto vazio é o mesmo que sem developer
     const feature = await this.features.findById(featureId);
@@ -38,6 +53,7 @@ export class AssignFeatureToTeam {
     if (assigneeId) {
       await this.notifier.notify({ userId: assigneeId, featureId, message: `Foi-lhe atribuído o pedido “${feature.title}” (${team.name}, ${sprint.name}).` });
     }
+    await this.notifier.notifyAdmins({ featureId, except: [assigneeId], message: `O pedido “${feature.title}” foi atribuído à ${team.name} (${sprint.name}).` });
     return this.features.findById(featureId);
   }
 }

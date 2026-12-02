@@ -45,14 +45,16 @@ export class RemoveDependency {
 // Roadmap (M4): os pedidos aprovados, em desenvolvimento e concluídos, com as dependências.
 // "blocking": ainda por concluir e outro pedido por concluir depende dele (é o que impede o trabalho de começar).
 // Com sprintId só entram os pedidos desse sprint e o que bloqueia as suas tarefas (US4 CA2).
+// Para a linha do tempo, cada pedido leva as datas (início e conclusão) e a milestone, e a resposta traz as milestones com a data de release.
 export class GetRoadmap {
-  constructor(featureRepository, sprintRepository) {
+  constructor(featureRepository, sprintRepository, milestoneRepository = { list: async () => [] }) {
     this.features = featureRepository;
     this.sprints = sprintRepository;
+    this.milestones = milestoneRepository;
   }
 
   async execute({ sprintId } = {}) {
-    const [all, edges, sprints] = await Promise.all([this.features.list(), this.features.listDependencies(), this.sprints.list()]);
+    const [all, edges, sprints, milestones] = await Promise.all([this.features.list(), this.features.listDependencies(), this.sprints.list(), this.milestones.list()]);
     const byId = new Map(all.filter((f) => ON_ROADMAP.includes(f.status)).map((f) => [f.id, f]));
     let links = edges.filter((e) => byId.has(e.featureId) && byId.has(e.dependsOnId));
     let ids = new Set([...byId.values()].filter((f) => !sprintId || f.sprintId === sprintId).map((f) => f.id));
@@ -71,11 +73,14 @@ export class GetRoadmap {
         sprintId: f.sprintId,
         teamId: f.teamId,
         assigneeId: f.assigneeId,
+        milestoneId: f.milestoneId ?? null,
+        startedAt: f.startedAt ?? null,
+        completedAt: f.completedAt ?? null,
         blockedBy,
         blocked: blockedBy.length > 0 && open(id),
         blocking: open(id) && links.some((e) => e.dependsOnId === id && open(e.featureId)),
       };
     });
-    return { sprints, features, dependencies: links };
+    return { sprints, milestones: milestones.map(({ id, title, releaseDate }) => ({ id, title, releaseDate })), features, dependencies: links };
   }
 }

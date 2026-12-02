@@ -12,18 +12,22 @@ const MAIN = [
 const SECONDARY = [
   { id: 'notifications', label: 'Notificações' },
   { id: 'portal', label: 'Portal de pedidos' },
-  { id: 'admin', label: 'Administração', adminOnly: true }, // só aparece ao Administrador
+  // Só aparecem ao Administrador, que faz tudo, incluindo submeter pedidos como um Cliente.
+  { id: 'submit', label: 'Novo pedido', adminOnly: true },
+  { id: 'mine', label: 'Os meus pedidos', adminOnly: true },
+  { id: 'admin', label: 'Administração', adminOnly: true },
 ];
 
 function NavItem({ item, user, page, onNavigate, unread = 0 }) {
   const forbidden = item.roles && !item.roles.includes(user.role) && user.role !== 'ADMIN'; // o Administrador tem acesso a tudo
-  const disabled = item.soon || forbidden;
+  if (forbidden) return null; // um item que o perfil não pode abrir não aparece (antes ficava cinzento, como se estivesse avariado)
+  const disabled = item.soon;
   return (
     <button
       type="button"
       disabled={disabled}
       aria-current={page === item.id ? 'page' : undefined}
-      title={item.soon ? 'Disponível no Sprint 5' : forbidden ? item.only : undefined}
+      title={item.soon ? 'Disponível no Sprint 5' : undefined}
       onClick={() => onNavigate(item.id)}
     >
       {item.label}

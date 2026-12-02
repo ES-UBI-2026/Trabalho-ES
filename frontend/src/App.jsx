@@ -19,6 +19,7 @@ import SubmitFeatureForm from './SubmitFeatureForm.jsx';
 import UserMenu from './UserMenu.jsx';
 import { initials } from './labels.js';
 import { clearLegacySession } from './session.js';
+import Loading from './Loading.jsx';
 
 // Customer: o mesmo portal (M5, M2, M11) no telemóvel, com barra inferior, e no computador, com a barra de secções em cima.
 // Os outros perfis: desktop com sidebar.
@@ -26,11 +27,12 @@ const CUSTOMER_NAV = [
   { id: 'list', label: 'Pedidos' },
   { id: 'submit', label: 'Submeter' },
   { id: 'mine', label: 'Os meus' },
+  { id: 'notifications', label: 'Avisos' },
 ];
 
 const isTyping = (el) => /^(INPUT|TEXTAREA|SELECT)$/.test(el?.tagName) || el?.isContentEditable;
 
-function CustomerPortal({ api, user, onLogout }) {
+function CustomerPortal({ api, user, onLogout, unread, onNotificationsChange }) {
   const [page, setPage] = useState('list');
   const [query, setQuery] = useState('');
   return (
@@ -48,11 +50,13 @@ function CustomerPortal({ api, user, onLogout }) {
         {page === 'submit' && <SubmitFeatureForm api={api} onViewMine={() => setPage('mine')} />}
         {page === 'mine' && <MyRequests api={api} onNew={() => setPage('submit')} />}
         {page === 'me' && <MyProfile api={api} />}
+        {page === 'notifications' && <Notifications api={api} onChange={onNotificationsChange} />}
       </main>
       <nav className="mobile-nav" aria-label="Secções">
         {CUSTOMER_NAV.map((item) => (
           <button key={item.id} type="button" aria-current={page === item.id ? 'page' : undefined} onClick={() => setPage(item.id)}>
             {item.label}
+            {item.id === 'notifications' && unread > 0 && ` (${unread})`}
           </button>
         ))}
       </nav>
@@ -85,6 +89,20 @@ function StaffPortal({ api, user, onLogout, unread, onNotificationsChange }) {
     setProfile(null);
   };
 
+  // "Abrir pedido" numa notificação: abre o detalhe, onde se comenta e se responde.
+  async function openFromNotification(notification) {
+    try {
+      const { status, body } = await api.listFeatures();
+      const feature = status === 200 ? (Array.isArray(body) ? body : body?.items ?? []).find((f) => f.id === notification.featureId) : null;
+      if (feature) {
+        setPage('backlog');
+        setDetail(feature);
+      }
+    } catch {
+      // sem ligação: fica nas notificações
+    }
+  }
+
   function screen() {
     if (profile) return <Profile api={api} id={profile} onBack={() => setProfile(null)} />; // voltar mostra o detalhe onde estava
     if (detail) {
@@ -94,8 +112,9 @@ function StaffPortal({ api, user, onLogout, unread, onNotificationsChange }) {
           feature={detail}
           backLabel={page === 'portal' ? 'Portal de pedidos' : 'Backlog'}
           onBack={() => setDetail(null)}
-          canAdvance={user.role === 'SOFTWARE_DEVELOPER'}
+          canAdvance={user.role === 'SOFTWARE_DEVELOPER' || user.role === 'ADMIN'}
           canLink={user.role === 'SOFTWARE_DEVELOPER' || user.role === 'PRODUCT_OWNER' || user.role === 'ADMIN'}
+          canEstimate={user.role === 'PRODUCT_OWNER' || user.role === 'ADMIN'}
           onChange={setDetail}
           onOpenProfile={setProfile}
         />
@@ -106,9 +125,11 @@ function StaffPortal({ api, user, onLogout, unread, onNotificationsChange }) {
     if (page === 'sprint') return <SprintBacklog api={api} />;
     if (page === 'roadmap') return <Roadmap api={api} />;
     if (page === 'me') return <MyProfile api={api} />;
-    if (page === 'notifications') return <Notifications api={api} onChange={onNotificationsChange} />;
+    if (page === 'submit' && user.role === 'ADMIN') return <SubmitFeatureForm api={api} onViewMine={() => navigate('mine')} />;
+    if (page === 'mine' && user.role === 'ADMIN') return <MyRequests api={api} onNew={() => navigate('submit')} />;
+    if (page === 'notifications') return <Notifications api={api} onChange={onNotificationsChange} onOpen={openFromNotification} />;
     if (page === 'milestones') return <Milestones api={api} />;
-    if (page === 'portal') return <FeatureList api={api} title="Portal de pedidos" canVote={false} query={query} onQuery={setQuery} />;
+    if (page === 'portal') return <FeatureList api={api} title="Portal de pedidos" canVote={user.role === 'ADMIN'} query={query} onQuery={setQuery} />;
     return ['PRODUCT_OWNER', 'SCRUM_MASTER', 'ADMIN'].includes(user.role) ? (
       <ProductBacklog api={api} query={query} onQuery={setQuery} onOpen={setDetail} canPrioritize={user.role !== 'SCRUM_MASTER'} />
     ) : (
@@ -154,7 +175,7 @@ export default function App() {
 
   // Notificações por ler (a equipa): vê-se o total na sidebar. Atualiza ao abrir, ao voltar ao separador e depois de marcar como lida.
   const [unread, setUnread] = useState(0);
-  const staff = session && session.user.role !== 'CUSTOMER';
+  const staff = Boolean(session); // todos os perfis têm notificações
   const refreshUnread = useCallback(async () => {
     try {
       const { status, body } = await api.listNotifications();
@@ -197,7 +218,7 @@ export default function App() {
     };
   }, [api, session]);
 
-  if (booting) return <p className="state">A carregar…</p>;
+  if (booting) return <Loading label="A carregar…" />;
   if (!session) return <AuthScreens onSession={(next) => setSession({ user: publicUser(next.user) })} />;
   const Portal = session.user.role === 'CUSTOMER' ? CustomerPortal : StaffPortal;
   return <Portal key={session.user.id} api={api} user={session.user} onLogout={logout} unread={unread} onNotificationsChange={refreshUnread} />;

@@ -21,10 +21,18 @@ export class AddComment {
     const comment = createComment({ featureId, authorId, authorName, text, mentions });
     await this.comments.add(comment);
 
+    const told = new Set([authorId]); // quem comenta (ou se menciona a si próprio) não precisa de aviso
     for (const { id } of mentions) {
-      if (id === authorId) continue; // quem se menciona a si próprio não precisa de aviso
+      if (told.has(id)) continue;
+      told.add(id);
       await this.notifier.notify({ userId: id, featureId, message: `${authorName ?? 'Alguém'} mencionou-o num comentário em “${feature.title}”.` });
     }
+    // Quem trabalha no pedido e os administradores também recebem o comentário.
+    if (feature.assigneeId && !told.has(feature.assigneeId)) {
+      told.add(feature.assigneeId);
+      await this.notifier.notify({ userId: feature.assigneeId, featureId, message: `${authorName ?? 'Alguém'} comentou o pedido “${feature.title}”.` });
+    }
+    await this.notifier?.notifyAdmins({ featureId, except: [...told], message: `${authorName ?? 'Alguém'} comentou o pedido “${feature.title}”.` });
     return comment;
   }
 

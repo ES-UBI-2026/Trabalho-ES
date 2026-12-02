@@ -262,3 +262,42 @@ test('sem "@" no fim do texto não há sugestões, e um "@" a meio de uma palavr
   await user.type(box, '@ti e depois mais texto');
   expect(screen.queryByRole('list', { name: 'Sugestões de menção' })).toBeNull();
 });
+
+test('M7: mostra a história, os critérios e as ligações; só abre ligações http(s) numa janela nova', async () => {
+  const f = { ...feature, story: 'Como cliente quero o tema escuro', criteria: ['Dado A, então B'], links: ['https://github.com/x/y/pull/9'] };
+  render(<FeatureComments api={apiWith([])} feature={f} onBack={() => {}} />);
+
+  expect(await screen.findByText('Como cliente quero o tema escuro')).toBeTruthy();
+  expect(screen.getByText('Dado A, então B')).toBeTruthy();
+  const link = screen.getByRole('link', { name: 'https://github.com/x/y/pull/9' });
+  expect(link.getAttribute('rel')).toBe('noopener noreferrer');
+  expect(screen.queryByRole('button', { name: /detalhes/i })).toBeNull(); // quem não edita não vê o botão
+});
+
+test('M7: a PO ou o developer editam os detalhes e a lista passa a mostrá-los', async () => {
+  const saveDetails = vi.fn().mockResolvedValue({ status: 200, body: { story: 'Nova história', criteria: ['Um', 'Dois'], links: [] } });
+  const onChange = vi.fn();
+  const user = userEvent.setup();
+  render(<FeatureComments api={apiWith([], { saveDetails })} feature={feature} canLink onChange={onChange} onBack={() => {}} />);
+
+  await user.click(await screen.findByRole('button', { name: 'Acrescentar detalhes' }));
+  await user.type(screen.getByLabelText('História'), 'Nova história');
+  await user.type(screen.getByLabelText(/Critérios/), 'Um{Enter}Dois');
+  await user.click(screen.getByRole('button', { name: 'Guardar' }));
+
+  expect(saveDetails).toHaveBeenCalledWith('f1', { story: 'Nova história', criteria: ['Um', 'Dois'], links: [] });
+  expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ id: 'f1', story: 'Nova história', criteria: ['Um', 'Dois'] }));
+});
+
+test('M7: ligações inválidas mostram a mensagem do servidor e mantêm o formulário aberto', async () => {
+  const saveDetails = vi.fn().mockResolvedValue({ status: 400, body: { error: 'VALIDATION', fields: { links: 'até 5 ligações http ou https' } } });
+  const user = userEvent.setup();
+  render(<FeatureComments api={apiWith([], { saveDetails })} feature={feature} canLink onBack={() => {}} />);
+
+  await user.click(await screen.findByRole('button', { name: 'Acrescentar detalhes' }));
+  await user.type(screen.getByLabelText(/Ligações/), 'javascript:alert(1)');
+  await user.click(screen.getByRole('button', { name: 'Guardar' }));
+
+  expect((await screen.findByRole('alert')).textContent).toBe('Ligações: até 5 ligações http ou https.');
+  expect(screen.getByLabelText(/Ligações/)).toBeTruthy();
+});

@@ -36,6 +36,20 @@ export class InMemoryFeatureRepository {
     return true;
   }
 
+  // Desfaz a atribuição: o pedido volta a APROVADO, sem equipa, sprint, developer nem data de início (o Cycle Time recomeça).
+  async unassignFeature(id, from) {
+    const f = this.#features.get(id);
+    if (!f || f.status !== from) return false;
+    Object.assign(f, { teamId: null, sprintId: null, assigneeId: null, status: 'APROVADO', startedAt: null });
+    return true;
+  }
+
+  // M7: história, critérios e ligações do pedido.
+  async setDetails(id, { story, criteria, links }) {
+    const f = this.#features.get(id);
+    if (f) Object.assign(f, { story, criteria, links });
+  }
+
   // US4: dependências entre pedidos ("featureId depende de dependsOnId").
   async listDependencies() {
     return this.#dependencies.map((d) => ({ ...d }));

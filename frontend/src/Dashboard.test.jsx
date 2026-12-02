@@ -128,3 +128,12 @@ test('US6 CA2: "Exportar CSV" descarrega um ficheiro e protege os títulos que p
   expect(text).toContain('"\'=SOMA(A1)";72;24');
   click.mockRestore();
 });
+
+test('mostra a carga por equipa: pontos ocupados face à capacidade, em desenvolvimento e concluídos', async () => {
+  const teams = [{ id: 't1', name: 'Equipa Alfa', capacityPoints: 12, inProgress: 2, completed: 3, points: 9 }];
+  render(<Dashboard api={apiWith({ status: 200, body: { ...metrics, teams } })} />);
+
+  expect(await screen.findByText('Carga por equipa')).toBeTruthy();
+  expect(screen.getByText('9 de 12 pts')).toBeTruthy();
+  expect(screen.getByText('2 em desenvolvimento · 3 concluídos')).toBeTruthy();
+});

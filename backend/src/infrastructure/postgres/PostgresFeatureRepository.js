@@ -18,6 +18,9 @@ const toFeature = (r) => ({
   teamId: r.team_id ?? null,
   sprintId: r.sprint_id ?? null,
   assigneeId: r.assignee_id ?? null,
+  story: r.story ?? null,
+  criteria: r.criteria ?? [],
+  links: r.links ?? [],
 });
 
 // Mesma interface do InMemoryFeatureRepository.
@@ -93,6 +96,22 @@ export class PostgresFeatureRepository {
       await client.query("INSERT INTO state_transition_logs (feature_id, from_state, to_state) VALUES ($1, $2, 'EM_DESENVOLVIMENTO')", [id, rows[0].status]);
       return true;
     });
+  }
+
+  // Desfaz a atribuição: o pedido volta a APROVADO, sem equipa, sprint, developer nem data de início (o Cycle Time recomeça).
+  async unassignFeature(id, from) {
+    return this.#inTransaction(async (client) => {
+      const { rows } = await client.query('SELECT status FROM features WHERE id = $1 FOR UPDATE', [id]);
+      if (!rows[0] || rows[0].status !== from) return false;
+      await client.query("UPDATE features SET team_id = NULL, sprint_id = NULL, assignee_id = NULL, status = 'APROVADO', started_at = NULL WHERE id = $1", [id]);
+      await client.query("INSERT INTO state_transition_logs (feature_id, from_state, to_state) VALUES ($1, $2, 'APROVADO')", [id, from]);
+      return true;
+    });
+  }
+
+  // M7: história, critérios e ligações do pedido.
+  async setDetails(id, { story, criteria, links }) {
+    await this.pool.query("UPDATE features SET story = $2, criteria = $3, links = $4 WHERE id = $1", [id, story, criteria, links]);
   }
 
   // US4: dependências entre pedidos ("featureId depende de dependsOnId").

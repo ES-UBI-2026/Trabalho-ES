@@ -31,6 +31,7 @@ function exportPdf(metrics, filterText) {
     `Cycle Time médio: ${duration(metrics.averageCycleTimeHours)} (de Em desenvolvimento até Concluída)`,
     `Pedidos concluídos: ${metrics.completed}`,
     '',
+    ...(metrics.teams?.length ? ['Carga por equipa', ...metrics.teams.map((t) => `${t.name}: ${t.points} de ${t.capacityPoints} pts  |  ${t.inProgress} em desenvolvimento  |  ${t.completed} concluídos`), ''] : []),
     'Pedido  |  Lead Time  |  Cycle Time',
     ...metrics.features.map((f) => `${f.title}  |  ${duration(f.leadTimeHours)}  |  ${duration(f.cycleTimeHours)}`),
   ];
@@ -123,6 +124,28 @@ export default function Dashboard({ api }) {
               <strong>{metrics.completed}</strong>
             </div>
           </div>
+
+          {metrics.teams?.length > 0 && (
+            <>
+              <h3>Carga por equipa</h3>
+              <ul className="bars">
+                {metrics.teams.map((t) => (
+                  <li key={t.id}>
+                    <strong>{t.name}</strong>
+                    <div className="bar-row">
+                      <span>{t.points} de {t.capacityPoints} pts</span>
+                      <div className="bar" aria-hidden="true">
+                        <i style={{ width: `${t.capacityPoints ? Math.min((t.points / t.capacityPoints) * 100, 100) : 0}%` }} />
+                      </div>
+                      <span>
+                        {t.inProgress} em desenvolvimento · {t.completed} concluídos
+                      </span>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
 
           {metrics.completed === 0 ? (
             <div className="state">

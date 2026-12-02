@@ -10,6 +10,8 @@ import { AdvanceFeature } from '../usecases/AdvanceFeature.js';
 import { SetManualPriority } from '../usecases/SetManualPriority.js';
 import { CreateSprint, CreateTeam, ListDevelopers, ListSprints, ListTeams } from '../usecases/Teams.js';
 import { AssignFeatureToTeam } from '../usecases/AssignFeatureToTeam.js';
+import { UnassignFeature } from '../usecases/UnassignFeature.js';
+import { UpdateFeatureDetails } from '../usecases/FeatureDetails.js';
 import { AddDependency, GetRoadmap, RemoveDependency } from '../usecases/Roadmap.js';
 import { Notifier } from '../usecases/Notifier.js';
 import { GetPerson, ListPeople } from '../usecases/People.js';
@@ -112,6 +114,8 @@ export function createApp({
   const setManualPriority = new SetManualPriority(featureRepository);
   const notifier = new Notifier(notificationRepository, userRepository, emailSender);
   const assignToTeam = new AssignFeatureToTeam({ featureRepository, teamRepository, sprintRepository, estimator, notifier });
+  const unassignFeature = new UnassignFeature({ featureRepository, notifier });
+  const updateDetails = new UpdateFeatureDetails(featureRepository);
   const createSprint = new CreateSprint(sprintRepository);
   const listSprints = new ListSprints(sprintRepository);
   const createTeam = new CreateTeam(teamRepository, userRepository);
@@ -122,7 +126,7 @@ export function createApp({
   const getRoadmap = new GetRoadmap(featureRepository, sprintRepository);
   const listNotifications = new ListNotifications(notificationRepository);
   const markNotificationRead = new MarkNotificationRead(notificationRepository);
-  const getMetrics = new GetMetrics(featureRepository);
+  const getMetrics = new GetMetrics(featureRepository, teamRepository);
   const createMilestone = new CreateMilestone(milestoneRepository);
   const listMilestones = new ListMilestones(milestoneRepository, featureRepository);
   const assignToMilestone = new AssignFeatureToMilestone(milestoneRepository, featureRepository);
@@ -277,6 +281,16 @@ export function createApp({
     if (!isUuid(sprintId)) fields.sprintId = 'obrigatório';
     if (Object.keys(fields).length) throw new ValidationError(fields);
     res.json(await assignToTeam.execute({ featureId: uuidParam(req.params.id), teamId, sprintId, assigneeId: assigneeId ?? null }));
+  });
+
+  // US3: desfazer a atribuição (o pedido volta a Aprovado).
+  app.delete('/api/features/:id/assignment', auth, requireRole(Role.PRODUCT_OWNER), async (req, res) => {
+    res.json(await unassignFeature.execute({ featureId: uuidParam(req.params.id) }));
+  });
+
+  // M7: história, critérios e ligações do pedido (a PO e os developers).
+  app.put('/api/features/:id/details', auth, requireRole(Role.PRODUCT_OWNER, Role.SOFTWARE_DEVELOPER), async (req, res) => {
+    res.json(await updateDetails.execute({ featureId: uuidParam(req.params.id), ...req.body }));
   });
 
   // A equipa: nomes para o "@" nos comentários e o perfil de quem é mencionado.

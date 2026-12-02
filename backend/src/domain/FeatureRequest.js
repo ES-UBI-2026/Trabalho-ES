@@ -41,6 +41,9 @@ export function createFeatureRequest(
     teamId: null, // equipa, sprint e developer a quem a PO atribuiu o pedido (US3)
     sprintId: null,
     assigneeId: null,
+    story: null, // M7: história, critérios e ligações (PR) que a equipa acrescenta ao pedido
+    criteria: [],
+    links: [],
     createdAt: now,
     startedAt: null, // preenchido ao passar a EM_DESENVOLVIMENTO (início do Cycle Time)
     completedAt: null, // preenchido ao passar a CONCLUIDA

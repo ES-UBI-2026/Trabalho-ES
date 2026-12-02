@@ -179,6 +179,23 @@ export default function SprintBacklog({ api }) {
     }
   }
 
+  async function unassign(feature) {
+    setNotice(null);
+    const failure = { kind: 'error', text: 'Não foi possível desatribuir o pedido. Tente novamente.' };
+    try {
+      const { status, body } = await api.unassignFeature(feature.id);
+      if (status === 200) {
+        features.setItems((list) => list.map((f) => (f.id === feature.id ? { ...f, ...body } : f)));
+        teams.setItems((list) => list?.map((t) => (t.id === feature.teamId ? { ...t, usedPoints: Math.max(0, t.usedPoints - (feature.effort ?? 0)) } : t)));
+        setNotice({ kind: 'ok', text: `“${feature.title}” voltou a Aprovado.` });
+      } else {
+        setNotice(status === 409 ? { kind: 'error', text: 'Este pedido já não está em desenvolvimento. Recarregue a página.' } : failure);
+      }
+    } catch {
+      setNotice(failure);
+    }
+  }
+
   const failed = sprints.error || features.error || developers.error;
   if (failed) {
     return (
@@ -305,6 +322,11 @@ export default function SprintBacklog({ api }) {
                     </p>
                   </div>
                   <span className={`status status-${f.status}`}>{f.status === 'CONCLUIDA' ? 'Concluída' : 'Em desenvolvimento'}</span>
+                  {f.status === 'EM_DESENVOLVIMENTO' && (
+                    <button type="button" className="small" aria-label={`Desatribuir ${f.title}`} onClick={() => unassign(f)}>
+                      Desatribuir
+                    </button>
+                  )}
                 </li>
               ))}
             </ul>

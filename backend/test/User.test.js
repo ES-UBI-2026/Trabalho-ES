@@ -32,7 +32,7 @@ test('Criar conta: nome, email e perfil são validados', () => {
   assert.ok(fieldsOf({ ...valid, name: '  ' }).name);
   assert.ok(fieldsOf({ ...valid, name: 'x'.repeat(MAX_NAME + 1) }).name);
   assert.ok(fieldsOf({ ...valid, email: 'sem-arroba' }).email);
-  assert.ok(fieldsOf({ ...valid, role: 'ADMIN' }).role);
+  assert.ok(fieldsOf({ ...valid, role: 'SUPERUSER' }).role);
   assert.ok(fieldsOf({}).password);
 });
 

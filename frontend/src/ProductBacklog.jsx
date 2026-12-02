@@ -31,7 +31,8 @@ function PriorityEditor({ feature, onSave }) {
 
 // UC2 / US1 (M1): backlog da Product Owner. "Sugerir ordem" mostra a sugestão da IA com as subidas e descidas;
 // só se aplica (ou descarta) depois de a PO a ver.
-export default function ProductBacklog({ api, query = '', onQuery, onOpen }) {
+// canPrioritize: só a Product Owner sugere a ordem e fixa prioridades; o Scrum Master também aprova e rejeita.
+export default function ProductBacklog({ api, query = '', onQuery, onOpen, canPrioritize = true }) {
   const { items, setItems, error, reload } = useFeatures(api);
   const [running, setRunning] = useState(false);
   const [notice, setNotice] = useState(null); // { kind: 'ok' | 'info' | 'error', text }
@@ -145,9 +146,11 @@ export default function ProductBacklog({ api, query = '', onQuery, onOpen }) {
     <section>
       <div className="row between">
         <h2>Backlog</h2>
-        <button type="button" className="primary" disabled={running} aria-busy={running} onClick={() => run(false)}>
-          {running ? 'A analisar…' : 'Sugerir ordem'}
-        </button>
+        {canPrioritize && (
+          <button type="button" className="primary" disabled={running} aria-busy={running} onClick={() => run(false)}>
+            {running ? 'A analisar…' : 'Sugerir ordem'}
+          </button>
+        )}
       </div>
 
       <div className="filters">
@@ -256,7 +259,7 @@ export default function ProductBacklog({ api, query = '', onQuery, onOpen }) {
                       <span className={`status status-${f.status}`}>{STATUS_LABEL[f.status] ?? f.status}</span>
                     </td>
                     <td>
-                      {PENDING.includes(f.status) && !(rejecting?.id === f.id) && <PriorityEditor key={`${f.id}-${f.priorityScore}`} feature={f} onSave={setPriority} />}
+                      {canPrioritize && PENDING.includes(f.status) && !(rejecting?.id === f.id) && <PriorityEditor key={`${f.id}-${f.priorityScore}`} feature={f} onSave={setPriority} />}
                       {f.status === 'EM_ANALISE' && rejecting?.id === f.id ? (
                         <div className="reason">
                           <input

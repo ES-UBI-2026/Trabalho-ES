@@ -1,38 +1,13 @@
-// Aqui só se guarda quem é o utilizador, para a interface escolher os ecrãs; o token está num cookie HttpOnly.
+// A interface já não guarda nada sobre a sessão no browser (nem no localStorage nem no sessionStorage): quem és vem do servidor,
+// pelo cookie HttpOnly, e fica só em memória. Isto apaga o que versões antigas deixaram (id, nome, email e perfil).
 const KEY = 'roadflow.session';
 
-// "Manter sessão iniciada" guarda no localStorage; sem isso, só até fechar o separador (sessionStorage).
-const stores = () => [globalThis.localStorage, globalThis.sessionStorage].filter(Boolean);
-
-export function loadSession() {
-  for (const store of stores()) {
+export function clearLegacySession() {
+  for (const store of [globalThis.localStorage, globalThis.sessionStorage]) {
     try {
-      const session = JSON.parse(store.getItem(KEY));
-      // sessões antigas guardavam o token aqui: apaga-se e pede-se o login outra vez
-      if (session?.token) store.removeItem(KEY);
-      else if (session?.user?.role && session.user.id) return session;
-    } catch {
-      // armazenamento indisponível ou conteúdo inválido: segue para o seguinte
-    }
-  }
-  return null;
-}
-
-export function clearSession() {
-  for (const store of stores()) {
-    try {
-      store.removeItem(KEY);
+      store?.removeItem(KEY);
     } catch {
       // armazenamento indisponível
     }
-  }
-}
-
-export function saveSession(session, remember) {
-  clearSession();
-  try {
-    (remember ? globalThis.localStorage : globalThis.sessionStorage).setItem(KEY, JSON.stringify({ user: session.user }));
-  } catch {
-    // sem armazenamento a sessão dura só enquanto a página estiver aberta
   }
 }

@@ -9,13 +9,16 @@ const login = (u) => respond(200, { user: u });
 
 // Responde a cada rota da API com o que o teste precisa.
 function stubApi(routes) {
-  const fetchMock = vi.fn(async (url, { method = 'GET' } = {}) => routes[`${method} ${url}`] ?? respond(200, []));
+  const fetchMock = vi.fn(async (url, { method = 'GET' } = {}) => {
+    const r = routes[`${method} ${url}`];
+    return typeof r === 'function' ? r() : (r ?? respond(200, []));
+  });
   vi.stubGlobal('fetch', fetchMock);
   return fetchMock;
 }
 
 async function signIn(u) {
-  await u.type(screen.getByLabelText('Email'), 'alguem@roadflow.pt');
+  await u.type(await screen.findByLabelText('Email'), 'alguem@roadflow.pt');
   await u.type(screen.getByLabelText('Palavra-passe'), 'umaPalavraPasse');
   await u.click(screen.getByRole('button', { name: 'Entrar' }));
 }
@@ -26,9 +29,10 @@ beforeEach(() => {
   sessionStorage.clear();
 });
 
-test('sem sessão abre o ecrã Entrar', () => {
+test('sem sessão abre o ecrã Entrar', async () => {
+  stubApi({ 'GET /api/auth/me': respond(401, { error: 'UNAUTHENTICATED' }) });
   render(<App />);
-  expect(screen.getByRole('heading', { name: 'Entrar' })).toBeTruthy();
+  expect(await screen.findByRole('heading', { name: 'Entrar' })).toBeTruthy();
 });
 
 test('o Customer entra no telemóvel, com a barra inferior Pedidos, Submeter e Os meus', async () => {
@@ -116,57 +120,64 @@ test('Sair apaga a sessão e volta ao ecrã Entrar', async () => {
   render(<App />);
 
   await signIn(u);
-  await u.click(await screen.findByRole('button', { name: 'Sair' }));
+  await u.click(await screen.findByRole('button', { name: 'Menu de Sofia Almeida' }));
+  await u.click(screen.getByRole('menuitem', { name: 'Terminar sessão' }));
   expect(fetchMock).toHaveBeenCalledWith('/api/auth/logout', expect.objectContaining({ method: 'POST' })); // apaga o cookie
 
   expect(screen.getByRole('heading', { name: 'Entrar' })).toBeTruthy();
   expect(localStorage.getItem('roadflow.session')).toBeNull();
 });
 
-test('uma sessão guardada abre direto, sem pedir o login', async () => {
-  localStorage.setItem('roadflow.session', JSON.stringify({ user: user('CUSTOMER', 'Helena Ribeiro') }));
-  stubApi({});
+test('com o cookie de sessão válido abre direto, sem pedir o login, e não guarda nada no browser', async () => {
+  stubApi({ 'GET /api/auth/me': respond(200, { user: user('CUSTOMER', 'Helena Ribeiro') }) });
   render(<App />);
 
   expect(await screen.findByRole('button', { name: 'Submeter' })).toBeTruthy();
   expect(screen.queryByRole('heading', { name: 'Entrar' })).toBeNull();
+  expect(localStorage.length + sessionStorage.length).toBe(0);
 });
 
-test('se o servidor recusar a sessão (expirou), volta ao ecrã Entrar', async () => {
+test('o email nunca vem para o estado do ecrã nem fica guardado: o /me e o login só dão o que o ecrã precisa', async () => {
+  stubApi({ 'POST /api/auth/login': login(user('CUSTOMER', 'Helena Ribeiro')) });
+  const u = userEvent.setup();
+  render(<App />);
+  await signIn(u);
+  await screen.findByRole('button', { name: 'Submeter' });
+
+  expect(JSON.stringify({ ...localStorage, ...sessionStorage })).not.toContain('roadflow.pt');
+});
+
+test('uma sessão antiga deixada pelo browser (com email) é apagada ao abrir', async () => {
   localStorage.setItem('roadflow.session', JSON.stringify({ user: user('CUSTOMER', 'Helena Ribeiro') }));
-  stubApi({ 'GET /api/features': respond(401, { error: 'UNAUTHENTICATED' }) });
+  stubApi({ 'GET /api/auth/me': respond(401, { error: 'UNAUTHENTICATED' }) });
   render(<App />);
 
   expect(await screen.findByRole('heading', { name: 'Entrar' })).toBeTruthy();
   expect(localStorage.getItem('roadflow.session')).toBeNull();
 });
 
-test('sem "Manter sessão iniciada" a sessão fica só no separador', async () => {
-  stubApi({ 'POST /api/auth/login': login(user('CUSTOMER', 'Helena Ribeiro')) });
-  const u = userEvent.setup();
+test('se o servidor recusar a sessão (expirou), volta ao ecrã Entrar', async () => {
+  stubApi({ 'GET /api/auth/me': respond(200, { user: user('CUSTOMER', 'Helena Ribeiro') }), 'GET /api/features': respond(401, { error: 'UNAUTHENTICATED' }) });
   render(<App />);
 
-  await u.type(screen.getByLabelText('Email'), 'helena@roadflow.pt');
-  await u.type(screen.getByLabelText('Palavra-passe'), 'umaPalavraPasse');
-  await u.click(screen.getByLabelText('Manter sessão iniciada'));
-  await u.click(screen.getByRole('button', { name: 'Entrar' }));
-  await screen.findByRole('button', { name: 'Submeter' });
-
+  expect(await screen.findByRole('heading', { name: 'Entrar' })).toBeTruthy();
   expect(localStorage.getItem('roadflow.session')).toBeNull();
-  expect(sessionStorage.getItem('roadflow.session')).not.toBeNull();
 });
 
 test('se o cookie passou a ser de outra conta (outro separador), este separador volta ao ecrã Entrar sem anular a sessão nova', async () => {
-  localStorage.setItem('roadflow.session', JSON.stringify({ user: user('CUSTOMER', 'Helena Ribeiro') }));
-  const fetchMock = stubApi({ 'GET /api/auth/me': respond(200, { user: { id: 'id-PRODUCT_OWNER', name: 'Sofia Almeida', role: 'PRODUCT_OWNER' } }) });
+  let calls = 0;
+  const helena = { id: 'id-CUSTOMER', name: 'Helena Ribeiro', role: 'CUSTOMER' };
+  const sofia = { id: 'id-PRODUCT_OWNER', name: 'Sofia Almeida', role: 'PRODUCT_OWNER' };
+  const fetchMock = stubApi({ 'GET /api/auth/me': () => respond(200, { user: ++calls === 1 ? helena : sofia }) }); // a 1.ª resposta abre a sessão; as seguintes já são da outra conta
   render(<App />);
+  await screen.findByRole('button', { name: 'Submeter' });
+  window.dispatchEvent(new Event('focus'));
 
   expect(await screen.findByRole('heading', { name: 'Entrar' })).toBeTruthy();
   expect(fetchMock).not.toHaveBeenCalledWith('/api/auth/logout', expect.anything()); // não pode apagar a sessão da outra conta
 });
 
 test('se o cookie é da mesma conta, o ecrã fica como está', async () => {
-  localStorage.setItem('roadflow.session', JSON.stringify({ user: user('CUSTOMER', 'Helena Ribeiro') }));
   stubApi({ 'GET /api/auth/me': respond(200, { user: { id: 'id-CUSTOMER', name: 'Helena Ribeiro', role: 'CUSTOMER' } }) });
   render(<App />);
 
@@ -240,4 +251,56 @@ test('US7 CA2: clicar numa menção abre o perfil, e "Voltar" regressa ao pedido
 
   await u.click(screen.getByRole('button', { name: 'Voltar' }));
   expect(await screen.findByText('Vê isto,', { exact: false })).toBeTruthy(); // de volta aos comentários do pedido
+});
+
+test('o menu do utilizador abre "Perfil" (o meu perfil com email, equipas e pedidos) e fecha com Escape', async () => {
+  stubApi({
+    'POST /api/auth/login': login(user('SOFTWARE_DEVELOPER', 'Tiago Silva')),
+    'GET /api/auth/profile': respond(200, { id: 'id-SOFTWARE_DEVELOPER', name: 'Tiago Silva', email: 'tiago@roadflow.pt', role: 'SOFTWARE_DEVELOPER', teams: [{ id: 't', name: 'Equipa Alfa' }], recent: [{ id: 'f', title: 'Modo escuro', status: 'EM_DESENVOLVIMENTO', relation: 'assigned', at: new Date().toISOString() }] }),
+  });
+  const u = userEvent.setup();
+  render(<App />);
+  await signIn(u);
+
+  await u.click(await screen.findByRole('button', { name: 'Menu de Tiago Silva' }));
+  expect(screen.getByRole('menuitem', { name: 'Perfil' })).toBeTruthy();
+  await u.keyboard('{Escape}');
+  expect(screen.queryByRole('menu')).toBeNull();
+
+  await u.click(screen.getByRole('button', { name: 'Menu de Tiago Silva' }));
+  await u.click(screen.getByRole('menuitem', { name: 'Perfil' }));
+  expect(await screen.findByRole('heading', { name: 'Tiago Silva' })).toBeTruthy();
+  expect(screen.getByText('tiago@roadflow.pt')).toBeTruthy();
+  expect(screen.getByText('Trabalho recente')).toBeTruthy();
+  expect(screen.getByText(/Atribuído a mim/)).toBeTruthy();
+  expect(screen.getByText('Equipa Alfa')).toBeTruthy();
+  expect(screen.getByText('Modo escuro')).toBeTruthy();
+});
+
+test('o Cliente tem o mesmo menu: Perfil mostra quantos pedidos fez e Terminar sessão sai', async () => {
+  const fetchMock = stubApi({ 'GET /api/auth/me': respond(200, { user: user('CUSTOMER', 'Helena Ribeiro') }), 'GET /api/auth/profile': respond(200, { id: 'id-CUSTOMER', name: 'Helena Ribeiro', email: 'helena@roadflow.pt', role: 'CUSTOMER', teams: [], recent: [{ id: 'p', title: 'Quero um tema escuro', status: 'EM_ANALISE', relation: 'submitted', at: new Date().toISOString() }] }) });
+  const u = userEvent.setup();
+  render(<App />);
+
+  await u.click(await screen.findByRole('button', { name: 'Menu de Helena Ribeiro' }));
+  await u.click(screen.getByRole('menuitem', { name: 'Perfil' }));
+  expect(await screen.findByText('helena@roadflow.pt')).toBeTruthy();
+  expect(screen.getByText('Quero um tema escuro')).toBeTruthy();
+  expect(screen.getByText('Ainda não faz parte de nenhuma equipa.')).toBeTruthy();
+
+  await u.click(screen.getByRole('button', { name: 'Menu de Helena Ribeiro' }));
+  await u.click(screen.getByRole('menuitem', { name: 'Terminar sessão' }));
+  expect(fetchMock).toHaveBeenCalledWith('/api/auth/logout', expect.objectContaining({ method: 'POST' }));
+  expect(screen.getByRole('heading', { name: 'Entrar' })).toBeTruthy();
+});
+
+test('quando o Administrador muda o perfil da conta, o ecrã passa logo aos menus do novo perfil', async () => {
+  let calls = 0;
+  const as = (role) => ({ id: 'id-1', name: 'Helena Ribeiro', role });
+  stubApi({ 'GET /api/auth/me': () => respond(200, { user: ++calls === 1 ? as('CUSTOMER') : as('PRODUCT_OWNER') }) });
+  render(<App />);
+  await screen.findByRole('button', { name: 'Submeter' }); // ainda Cliente
+
+  window.dispatchEvent(new Event('focus'));
+  expect(await screen.findByRole('heading', { name: 'Backlog' })).toBeTruthy(); // já Product Owner
 });

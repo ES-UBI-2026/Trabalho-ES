@@ -1,6 +1,6 @@
 import { vi, test, expect, beforeEach } from 'vitest';
 import { effortLevel, impactLevel, matchesQuery, points } from './labels.js';
-import { clearSession, loadSession, saveSession } from './session.js';
+import { clearLegacySession } from './session.js';
 import { timeAgo } from './time.js';
 import { makeApi } from './api.js';
 
@@ -37,37 +37,15 @@ test('matchesQuery procura no título, na descrição, na categoria e nas tags, 
   expect(matchesQuery(f, 'relatórios')).toBe(false);
 });
 
-test('a sessão guarda-se no localStorage (lembrar) ou no sessionStorage, e apaga-se', () => {
-  const session = { user: { id: 'u1', role: 'CUSTOMER', name: 'Helena' } };
+test('nada da sessão fica no armazenamento do browser: o que versões antigas deixaram é apagado', () => {
+  const old = JSON.stringify({ user: { id: 'u1', name: 'Helena', email: 'helena@roadflow.pt', role: 'CUSTOMER' } });
+  localStorage.setItem('roadflow.session', old);
+  sessionStorage.setItem('roadflow.session', old);
 
-  saveSession(session, true);
-  expect(localStorage.getItem('roadflow.session')).not.toBeNull();
-  expect(loadSession()).toEqual(session);
+  clearLegacySession();
 
-  saveSession(session, false);
-  expect(localStorage.getItem('roadflow.session')).toBeNull(); // não fica uma cópia antiga
-  expect(sessionStorage.getItem('roadflow.session')).not.toBeNull();
-  expect(loadSession()).toEqual(session);
-
-  clearSession();
-  expect(loadSession()).toBeNull();
-});
-
-test('o token nunca fica no armazenamento do browser, e uma sessão antiga com token é apagada', () => {
-  const user = { id: 'u1', role: 'CUSTOMER', name: 'Helena' };
-  saveSession({ user, token: 'jwt' }, true);
-  expect(localStorage.getItem('roadflow.session')).not.toContain('jwt');
-
-  localStorage.setItem('roadflow.session', JSON.stringify({ token: 'jwt', user }));
-  expect(loadSession()).toBeNull();
   expect(localStorage.getItem('roadflow.session')).toBeNull();
-});
-
-test('uma sessão guardada estragada ou incompleta é ignorada', () => {
-  localStorage.setItem('roadflow.session', '{não é json');
-  expect(loadSession()).toBeNull();
-  localStorage.setItem('roadflow.session', JSON.stringify({ token: 'jwt' })); // sem utilizador
-  expect(loadSession()).toBeNull();
+  expect(sessionStorage.getItem('roadflow.session')).toBeNull();
 });
 
 test('a API não manda token (vai no cookie) e chama onUnauthorized quando o servidor diz 401', async () => {

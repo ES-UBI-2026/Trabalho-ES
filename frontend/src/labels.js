@@ -23,11 +23,17 @@ export const CATEGORY_LABEL = Object.fromEntries(CATEGORIES.map(({ value, label 
 export const TAG_LABEL = Object.fromEntries(TAGS.map(({ value, label }) => [value, label]));
 
 // Legenda do utilizador na sidebar.
+export const initials = (name = '') => {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  return ((words[0]?.[0] ?? '?') + (words.length > 1 ? words.at(-1)[0] : '')).toUpperCase();
+};
+
 export const ROLE_TITLE = {
   CUSTOMER: 'Cliente',
   PRODUCT_OWNER: 'Product Owner',
   SOFTWARE_DEVELOPER: 'Software Developer',
   SCRUM_MASTER: 'Scrum Master',
+  ADMIN: 'Administrador',
 };
 
 // Impacto (0 a 100) e esforço (pontos) em três níveis, como na tabela do backlog (M1).

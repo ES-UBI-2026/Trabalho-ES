@@ -20,3 +20,16 @@ export class AssignFeatureToMilestone {
     return { ...feature, milestoneId };
   }
 }
+
+// Arrastar de volta para "Sem milestone": o pedido deixa a milestone indicada.
+export class UnassignFeatureFromMilestone {
+  constructor(featureRepository) {
+    this.features = featureRepository;
+  }
+
+  async execute({ milestoneId, featureId }) {
+    const feature = await this.features.findById(featureId);
+    if (!feature || feature.milestoneId !== milestoneId) throw new NotFoundError('Esta funcionalidade não está nesta milestone');
+    await this.features.setMilestone(featureId, null);
+  }
+}

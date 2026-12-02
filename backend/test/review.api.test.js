@@ -55,3 +55,15 @@ test('pedido que não existe ou id inválido devolvem 404', async () => {
   assert.equal((await decide('00000000-0000-4000-8000-000000000000', 'APROVADO')).status, 404);
   assert.equal((await decide('abc', 'APROVADO')).status, 404);
 });
+
+test('o Scrum Master também aprova e rejeita; o developer continua sem poder', async () => {
+  const sm = token(Role.SCRUM_MASTER, 'ricardo');
+  const dev = token(Role.SOFTWARE_DEVELOPER, 'tiago');
+  const a = await submit('O Scrum Master aprova');
+  const b = await submit('O Scrum Master rejeita');
+  assert.equal((await decide(a, 'APROVADO', dev)).status, 403);
+  assert.equal((await decide(a, 'APROVADO', sm)).status, 200);
+  const rejected = await app.call('PATCH', `/api/features/${b}/status`, { tk: sm, body: { status: 'REJEITADO', reason: 'Fora do âmbito' } });
+  assert.equal(rejected.status, 200);
+  assert.equal((await rejected.json()).decisionNote, 'Fora do âmbito');
+});

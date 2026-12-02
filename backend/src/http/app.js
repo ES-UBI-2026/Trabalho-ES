@@ -23,9 +23,11 @@ import { InMemoryAttachmentRepository } from '../infrastructure/InMemoryAttachme
 import { MAX_ATTACHMENT_BYTES } from '../domain/Attachment.js';
 import { LogEmailSender } from '../infrastructure/LogEmailSender.js';
 import { GetMetrics } from '../usecases/GetMetrics.js';
+import { ChangeUserRole, ListUsers } from '../usecases/Admin.js';
+import { GetMyProfile } from '../usecases/MyProfile.js';
 import { CreateMilestone } from '../usecases/CreateMilestone.js';
 import { ListMilestones } from '../usecases/ListMilestones.js';
-import { AssignFeatureToMilestone } from '../usecases/AssignFeatureToMilestone.js';
+import { AssignFeatureToMilestone, UnassignFeatureFromMilestone } from '../usecases/AssignFeatureToMilestone.js';
 import { AddComment } from '../usecases/AddComment.js';
 import { ListComments } from '../usecases/ListComments.js';
 import { RegisterUser } from '../usecases/RegisterUser.js';
@@ -91,7 +93,7 @@ export function createApp({
   const smallJson = express.json();
   app.use((req, res, next) => (req.method === 'POST' && req.path === '/api/features' ? next() : smallJson(req, res, next)));
 
-  const auth = authenticate(jwtSecret, revokedTokenRepository, { allowUnrevocable: allowUnrevocableTokens });
+  const auth = authenticate(jwtSecret, revokedTokenRepository, { allowUnrevocable: allowUnrevocableTokens, users: userRepository });
   const limitLogin = rateLimit({ ...rateLimits.login, key: (req) => `${req.ip}|${String(req.body?.email ?? '').toLowerCase()}` });
   const limitRegister = rateLimit(rateLimits.register);
   const registerUser = new RegisterUser(userRepository);
@@ -131,9 +133,13 @@ export function createApp({
   const listNotifications = new ListNotifications(notificationRepository);
   const markNotificationRead = new MarkNotificationRead(notificationRepository);
   const getMetrics = new GetMetrics(featureRepository, teamRepository);
+  const listUsers = new ListUsers(userRepository);
+  const getMyProfile = new GetMyProfile({ userRepository, teamRepository, featureRepository });
+  const changeUserRole = new ChangeUserRole({ userRepository, teamRepository, featureRepository });
   const createMilestone = new CreateMilestone(milestoneRepository);
   const listMilestones = new ListMilestones(milestoneRepository, featureRepository);
   const assignToMilestone = new AssignFeatureToMilestone(milestoneRepository, featureRepository);
+  const unassignFromMilestone = new UnassignFeatureFromMilestone(featureRepository);
   const addComment = new AddComment(commentRepository, featureRepository, { users: userRepository, notifier });
   const listPeople = new ListPeople(userRepository);
   const getPerson = new GetPerson(userRepository, teamRepository);
@@ -156,6 +162,11 @@ export function createApp({
   // Quem é o utilizador da sessão deste browser: o ecrã confirma que ainda é o que mostra (o cookie é partilhado entre separadores).
   app.get('/api/auth/me', auth, (req, res) => {
     res.json({ user: { id: req.user.sub, name: req.user.name, role: req.user.role } });
+  });
+
+  // O perfil de quem tem a sessão iniciada (qualquer perfil): o menu do utilizador abre este ecrã.
+  app.get('/api/auth/profile', auth, async (req, res) => {
+    res.json(await getMyProfile.execute({ userId: req.user.sub }));
   });
 
   // "Sair": anula o token no servidor (uma cópia deixa de funcionar) e manda o browser apagar o cookie,
@@ -199,8 +210,8 @@ export function createApp({
     res.json(await voteFeature.execute({ featureId: uuidParam(req.params.id), userId: req.user.sub }));
   });
 
-  // Aprovar ou rejeitar um pedido em análise: só a Product Owner.
-  app.patch('/api/features/:id/status', auth, requireRole(Role.PRODUCT_OWNER), async (req, res) => {
+  // Aprovar ou rejeitar um pedido em análise: a Product Owner e o Scrum Master.
+  app.patch('/api/features/:id/status', auth, requireRole(Role.PRODUCT_OWNER, Role.SCRUM_MASTER), async (req, res) => {
     res.json(await reviewFeature.execute({ featureId: uuidParam(req.params.id), status: req.body?.status, reason: req.body?.reason }));
   });
 
@@ -244,6 +255,11 @@ export function createApp({
     const featureId = req.body?.featureId;
     if (!isUuid(featureId)) throw new ValidationError({ featureId: 'inválido' });
     res.json(await assignToMilestone.execute({ milestoneId, featureId }));
+  });
+
+  app.delete('/api/milestones/:id/features/:featureId', auth, requireRole(Role.PRODUCT_OWNER), async (req, res) => {
+    await unassignFromMilestone.execute({ milestoneId: uuidParam(req.params.id), featureId: uuidParam(req.params.featureId) });
+    res.status(204).end();
   });
 
   // UC7 / US7: comentários numa funcionalidade (developer, Product Owner e Scrum Master).
@@ -341,6 +357,14 @@ export function createApp({
   app.post('/api/notifications/:id/read', auth, requireRole(...STAFF), async (req, res) => {
     await markNotificationRead.execute({ id: uuidParam(req.params.id), userId: req.user.sub });
     res.status(204).end();
+  });
+
+  // Administração: só o Administrador. Lista as contas (com email) e atribui o perfil a cada uma.
+  app.get('/api/admin/users', auth, requireRole(Role.ADMIN), async (req, res) => {
+    res.json(await listUsers.execute());
+  });
+  app.patch('/api/admin/users/:id/role', auth, requireRole(Role.ADMIN), async (req, res) => {
+    res.json(await changeUserRole.execute({ actorId: req.user.sub, userId: uuidParam(req.params.id), role: req.body?.role }));
   });
 
   if (enableDevTokens) {

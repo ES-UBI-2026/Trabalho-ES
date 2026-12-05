@@ -1,6 +1,6 @@
 # RoadFlow
 
-[![CI](https://github.com/SOpas-pt/Trabalho-ES/actions/workflows/ci.yml/badge.svg)](https://github.com/SOpas-pt/Trabalho-ES/actions/workflows/ci.yml)
+[![CI](https://github.com/ES-UBI-2026/Trabalho-ES/actions/workflows/ci.yml/badge.svg)](https://github.com/ES-UBI-2026/Trabalho-ES/actions/workflows/ci.yml)
 
 Feature Request & Product Roadmap Management System (Engenharia de Software 2026/27, UBI).
 

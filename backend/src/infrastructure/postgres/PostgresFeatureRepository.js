@@ -59,6 +59,12 @@ export class PostgresFeatureRepository {
     return f;
   }
 
+  // Histórico de estados de todos os pedidos, do mais antigo para o mais recente (base das métricas).
+  async listTransitions() {
+    const { rows } = await this.pool.query('SELECT feature_id, from_state, to_state, changed_at FROM state_transition_logs ORDER BY changed_at, id');
+    return rows.map((r) => ({ featureId: r.feature_id, fromState: r.from_state, toState: r.to_state, changedAt: r.changed_at }));
+  }
+
   async list() {
     const { rows } = await this.pool.query('SELECT * FROM features ORDER BY created_at DESC');
     return rows.map(toFeature);

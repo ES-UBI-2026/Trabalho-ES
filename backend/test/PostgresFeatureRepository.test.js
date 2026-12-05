@@ -115,3 +115,17 @@ test('updateStatus com "from" só muda se o estado ainda for esse (dois pedidos 
   assert.equal(await repo.updateStatus(f.id, 'APROVADO', null, 'EM_ANALISE'), true);
   assert.equal((await repo.findById(f.id)).status, 'APROVADO');
 });
+
+test('I-12: listTransitions devolve o histórico de estados, pela ordem e no mesmo formato da memória', { skip }, async () => {
+  const f = newFeature('Histórico no Postgres');
+  await repo.add(f);
+  await repo.updateStatus(f.id, 'APROVADO', null, 'EM_ANALISE');
+  await repo.assignFeature(f.id, { teamId: null, sprintId: null, assigneeId: null }, 'APROVADO');
+  await repo.updateStatus(f.id, 'CONCLUIDA', null, 'EM_DESENVOLVIMENTO');
+  const mine = (await repo.listTransitions()).filter((t) => t.featureId === f.id);
+  assert.deepEqual(
+    mine.map((t) => [t.fromState, t.toState]),
+    [[null, 'EM_ANALISE'], ['EM_ANALISE', 'APROVADO'], ['APROVADO', 'EM_DESENVOLVIMENTO'], ['EM_DESENVOLVIMENTO', 'CONCLUIDA']],
+  );
+  assert.ok(mine.every((t) => t.changedAt instanceof Date));
+});

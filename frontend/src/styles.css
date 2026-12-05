@@ -200,6 +200,7 @@ span.mention { cursor: default; text-decoration: none; }
 .bars { margin: 0 0 16px; padding: 0; list-style: none; }
 .bars li { padding: 10px 0; border-top: 1px solid var(--border); }
 .bar-row { display: grid; grid-template-columns: 6rem 1fr 8.5rem; gap: 8px; align-items: center; margin-top: 4px; font-size: 13px; }
+.release-progress { display: grid; grid-template-columns: minmax(4rem, 1fr) 3rem; gap: 8px; align-items: center; font-size: 13px; }
 .bar { height: 8px; overflow: hidden; border-radius: 999px; background: var(--border-2); }
 .bar i { display: block; height: 100%; background: var(--text); }
 

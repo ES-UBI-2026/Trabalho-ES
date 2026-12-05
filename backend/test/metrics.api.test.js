@@ -51,6 +51,21 @@ test('do pedido às métricas: submeter, aprovar, atribuir e concluir aparecem n
   assert.equal(m.features[0].title, 'Modo escuro');
   assert.equal(typeof m.features[0].leadTimeHours, 'number');
   assert.equal(typeof m.features[0].cycleTimeHours, 'number');
+  // As métricas novas vêm na mesma resposta.
+  assert.ok(m.submitted.total >= 1);
+  assert.ok(m.submitted.byStatus.CONCLUIDA >= 1);
+  assert.ok(m.decisions.approved >= 1);
+  assert.ok(Array.isArray(m.releases));
+  assert.ok(m.roadmapProgress.completed >= 1); // tem sprint, por isso está no roadmap
+});
+
+test('features por release: a milestone aparece nas métricas com o pedido associado', async () => {
+  const milestone = await (await app.call('POST', '/api/milestones', { tk: po(), body: { title: 'Release métricas', releaseDate: '2027-02-01' } })).json();
+  const { id } = await (await app.call('POST', '/api/features', { tk: customer(), body: { title: 'Para a release', description: 'Descrição' } })).json();
+  await app.call('PATCH', `/api/features/${id}/status`, { tk: po(), body: { status: 'APROVADO' } });
+  assert.equal((await app.call('POST', `/api/milestones/${milestone.id}/features`, { tk: po(), body: { featureId: id } })).status, 200);
+  const release = (await (await metrics()).json()).releases.find((r) => r.id === milestone.id);
+  assert.deepEqual([release.title, release.total, release.completed, release.percent], ['Release métricas', 1, 0, 0]);
 });
 
 test('um estado inválido devolve 400 e um pedido inexistente 404', async () => {

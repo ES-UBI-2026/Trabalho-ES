@@ -155,7 +155,7 @@ export function createApp({
   const getRoadmap = new GetRoadmap(featureRepository, sprintRepository, milestoneRepository);
   const listNotifications = new ListNotifications(notificationRepository);
   const markNotificationRead = new MarkNotificationRead(notificationRepository);
-  const getMetrics = new GetMetrics(featureRepository, teamRepository);
+  const getMetrics = new GetMetrics(featureRepository, teamRepository, milestoneRepository);
   const listUsers = new ListUsers(userRepository);
   const getMyProfile = new GetMyProfile({ userRepository, teamRepository, featureRepository });
   const requestPasswordReset = new RequestPasswordReset({ userRepository, resetRepository: passwordResetRepository, emailSender, appUrl });
@@ -268,7 +268,7 @@ export function createApp({
     res.json(await setEstimate.execute({ featureId: uuidParam(req.params.id), effort: req.body?.effort, impact: req.body?.impact }));
   });
 
-  // UC6 / US6: Lead Time e Cycle Time, só para o Scrum Master.
+  // UC6 / US6: as métricas do Dashboard (pedidos, decisões, releases, roadmap, Lead e Cycle Time, carga), só para o Scrum Master.
   app.get('/api/metrics', auth, requireRole(Role.SCRUM_MASTER), async (req, res) => {
     const { teamId, sprintId } = req.query;
     const fields = {};

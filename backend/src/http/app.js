@@ -55,12 +55,11 @@ import { InMemoryRevokedTokenRepository } from '../infrastructure/InMemoryRevoke
 import * as passwordHasher from '../infrastructure/passwordHasher.js';
 import { authenticate, readToken, requireRole, SESSION_COOKIE } from './middleware/auth.js';
 import { rateLimit } from './middleware/rateLimit.js';
+import { isUuid } from '../domain/ids.js';
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DEV_USER = /^[a-z0-9_-]{1,30}$/i;
 const COMMENTERS = [Role.SOFTWARE_DEVELOPER, Role.PRODUCT_OWNER, Role.SCRUM_MASTER];
 
-const isUuid = (value) => typeof value === 'string' && UUID.test(value);
 const uuidParam = (value) => {
   if (!isUuid(value)) throw new NotFoundError();
   return value;
@@ -368,7 +367,8 @@ export function createApp({
 
   // M7: história, critérios e ligações do pedido (a PO e os developers).
   app.put('/api/features/:id/details', auth, requireRole(Role.PRODUCT_OWNER, Role.SOFTWARE_DEVELOPER), async (req, res) => {
-    res.json(await updateDetails.execute({ featureId: uuidParam(req.params.id), ...req.body }));
+    // O id vem sempre da URL: um featureId no corpo não o pode substituir (I-17).
+    res.json(await updateDetails.execute({ ...req.body, featureId: uuidParam(req.params.id) }));
   });
 
   // A equipa: nomes para o "@" nos comentários e o perfil de quem é mencionado.
@@ -420,6 +420,9 @@ export function createApp({
       res.json({ token: jwt.sign({ sub, role }, jwtSecret, { algorithm: 'HS256', expiresIn: '8h', jwtid: randomUUID() }), sub, role });
     });
   }
+
+  // Uma rota /api que não existe responde em JSON, como as outras, e não com a página HTML do Express (I-20).
+  app.use('/api', (req, res) => res.status(404).json({ error: 'NOT_FOUND' }));
 
   // eslint-disable-next-line no-unused-vars
   app.use((err, req, res, next) => {

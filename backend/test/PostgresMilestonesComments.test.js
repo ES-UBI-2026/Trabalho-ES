@@ -97,9 +97,10 @@ test('o comentário guarda as menções com o id e o nome', { skip }, async () =
   const f = createFeatureRequest({ title: 'Menções no Postgres', description: 'Teste', submitterId: OWNER });
   await features.add(f);
   const mentions = [{ id: 'a-user', name: 'Tiago Silva' }];
-  await comments.add(createComment({ featureId: f.id, authorId: 'u1', authorName: 'Sofia', text: 'Vê isto, @Tiago Silva', mentions }));
-  await comments.add(createComment({ featureId: f.id, authorId: 'u1', authorName: 'Sofia', text: 'Sem menções' }));
+  await comments.add(createComment({ featureId: f.id, authorId: 'u1', authorName: 'Sofia', text: 'Vê isto, @Tiago Silva', mentions }, new Date('2026-11-10T10:00:00Z')));
+  await comments.add(createComment({ featureId: f.id, authorId: 'u1', authorName: 'Sofia', text: 'Sem menções' }, new Date('2026-11-10T10:01:00Z')));
 
+  // Datas fixas: criados no mesmo milissegundo, a ordem (created_at, id) ficava ao acaso e o teste falhava às vezes.
   const [first, second] = await comments.listByFeature(f.id);
   assert.deepEqual(first.mentions, mentions);
   assert.deepEqual(second.mentions, []);

@@ -1,10 +1,12 @@
 import { Role } from '../domain/enums.js';
 import { InvalidStateError, NotFoundError, ValidationError } from '../domain/errors.js';
 import { createSprint, createTeam } from '../domain/Planning.js';
+import { isUuid } from '../domain/ids.js';
 
 async function ensureDevelopers(users, memberIds) {
   for (const id of memberIds) {
-    if ((await users.findById(id))?.role !== Role.SOFTWARE_DEVELOPER) throw new ValidationError({ memberIds: 'só developers' });
+    // Um id que não é UUID não é de ninguém; no PostgreSQL, procurá-lo dava 500 em vez de 400 (I-18).
+    if (!isUuid(id) || (await users.findById(id))?.role !== Role.SOFTWARE_DEVELOPER) throw new ValidationError({ memberIds: 'só developers' });
   }
 }
 

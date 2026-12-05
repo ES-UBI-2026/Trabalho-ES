@@ -1,4 +1,5 @@
 import jwt from 'jsonwebtoken';
+import { isUuid } from '../../domain/ids.js';
 
 // No browser o JWT vai num cookie HttpOnly, que o JavaScript da página não consegue ler.
 export const SESSION_COOKIE = 'roadflow_token';
@@ -25,7 +26,9 @@ export function authenticate(secret, revokedTokens, { allowUnrevocable = false, 
     }
     // A assinatura continua válida depois do "Sair": é esta lista que anula o token e as cópias dele.
     if (!req.user.jti ? !allowUnrevocable : await revokedTokens.has(req.user.jti)) return refuse(res);
-    const account = users && (await users.findById(req.user.sub));
+    // Só se procura a conta se o sub for um UUID: os tokens de desenvolvimento usam "dev-po" e afins, que no PostgreSQL
+    // (coluna UUID) rebentavam a consulta e davam 500 em todas as rotas (I-19). Esses tokens mantêm o que trazem.
+    const account = users && isUuid(req.user.sub) ? await users.findById(req.user.sub) : null;
     // A palavra-passe mudou depois deste token ser emitido (recuperação): a sessão antiga deixa de valer.
     // Compara-se em segundos, por isso uma entrada logo a seguir à mudança, no mesmo segundo, não é recusada.
     if (account?.passwordChangedAt && req.user.iat < Math.floor(new Date(account.passwordChangedAt).getTime() / 1000)) return refuse(res);

@@ -52,6 +52,7 @@ import { InMemoryMilestoneRepository } from '../infrastructure/InMemoryMilestone
 import { InMemoryCommentRepository } from '../infrastructure/InMemoryCommentRepository.js';
 import { InMemoryUserRepository } from '../infrastructure/InMemoryUserRepository.js';
 import { InMemoryRevokedTokenRepository } from '../infrastructure/InMemoryRevokedTokenRepository.js';
+import * as passwordHasher from '../infrastructure/passwordHasher.js';
 import { authenticate, readToken, requireRole, SESSION_COOKIE } from './middleware/auth.js';
 import { rateLimit } from './middleware/rateLimit.js';
 
@@ -118,8 +119,8 @@ export function createApp({
   const recovery = rateLimits.recovery ?? { windowMs: 15 * 60_000, max: 5 };
   const limitForgot = rateLimit({ ...recovery, key: (req) => `${req.ip}|${String(req.body?.email ?? '').toLowerCase()}` });
   const limitReset = rateLimit({ ...recovery, max: recovery.max * 2 });
-  const registerUser = new RegisterUser(userRepository);
-  const loginUser = new LoginUser(userRepository);
+  const registerUser = new RegisterUser(userRepository, passwordHasher);
+  const loginUser = new LoginUser(userRepository, passwordHasher);
   const SESSION_HOURS = 8;
   // SameSite=Strict: o browser não envia o cookie em pedidos vindos de outros sites (CSRF).
   const cookie = { httpOnly: true, sameSite: 'strict', secure: secureCookies, path: '/api' };
@@ -129,13 +130,13 @@ export function createApp({
     res.cookie(SESSION_COOKIE, token, remember === true ? { ...cookie, maxAge: SESSION_HOURS * 3600 * 1000 } : cookie);
     return { user };
   };
-  const submitFeature = new SubmitFeature(featureRepository, attachmentRepository);
   const listFeatures = new ListFeatures(featureRepository, attachmentRepository);
   const voteFeature = new VoteFeature(featureRepository);
   const prioritizeBacklog = new PrioritizeBacklogAI(featureRepository, estimator);
   const setManualPriority = new SetManualPriority(featureRepository);
   const setEstimate = new SetEstimate(featureRepository);
   const notifier = new Notifier(notificationRepository, userRepository, emailSender);
+  const submitFeature = new SubmitFeature(featureRepository, attachmentRepository, notifier); // o cliente recebe a confirmação
   const reviewFeature = new ReviewFeature(featureRepository, notifier);
   const advanceFeature = new AdvanceFeature(featureRepository, teamRepository, notifier);
   const assignToTeam = new AssignFeatureToTeam({ featureRepository, teamRepository, sprintRepository, estimator, notifier });
@@ -159,7 +160,7 @@ export function createApp({
   const listUsers = new ListUsers(userRepository);
   const getMyProfile = new GetMyProfile({ userRepository, teamRepository, featureRepository });
   const requestPasswordReset = new RequestPasswordReset({ userRepository, resetRepository: passwordResetRepository, emailSender, appUrl });
-  const resetPassword = new ResetPassword({ userRepository, resetRepository: passwordResetRepository });
+  const resetPassword = new ResetPassword({ userRepository, resetRepository: passwordResetRepository, hasher: passwordHasher });
   const changeUserRole = new ChangeUserRole({ userRepository, teamRepository, featureRepository });
   const createMilestone = new CreateMilestone(milestoneRepository);
   const listMilestones = new ListMilestones(milestoneRepository, featureRepository);

@@ -6,6 +6,7 @@ import Loading from './Loading.jsx';
 const MONTHS = ['Jan', 'Fev', 'Mar', 'Abr', 'Mai', 'Jun', 'Jul', 'Ago', 'Set', 'Out', 'Nov', 'Dez'];
 // "15 Dez", como no protótipo (a data vem como AAAA-MM-DD).
 const shortDate = (iso) => `${Number(iso.slice(8, 10))} ${MONTHS[Number(iso.slice(5, 7)) - 1]} ${iso.slice(0, 4)}`;
+const ON_RELEASE = ['APROVADO', 'EM_DESENVOLVIMENTO', 'CONCLUIDA'];
 const sumPoints = (features) => features.reduce((total, f) => total + (f.effort ?? 0), 0);
 
 function fieldMessage(field, serverMessage) {
@@ -92,7 +93,8 @@ export default function Milestones({ api }) {
   }
   if (milestones.items === null || features.items === null) return <Loading label="A carregar milestones…" />;
 
-  const unassigned = features.items.filter((f) => f.status === 'APROVADO' && !f.milestoneId);
+  // Aprovados, em desenvolvimento ou concluídos (como na API): atribuir ao sprint não impede escolher a release.
+  const unassigned = features.items.filter((f) => ON_RELEASE.includes(f.status) && !f.milestoneId);
   const chosen = features.items.find((f) => f.id === selected);
 
   // Cada coluna aceita cartões largados em cima dela.

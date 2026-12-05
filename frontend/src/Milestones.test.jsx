@@ -34,12 +34,24 @@ test('mostra "Sem milestone" e cada milestone com a data e os pontos', async () 
   expect(within(column('Release 1.3')).getByText('Sem funcionalidades')).toBeTruthy();
 });
 
-test('só as funcionalidades aprovadas e sem milestone aparecem em "Sem milestone"', async () => {
-  const api = apiWith([], [feature({ id: 'a', title: 'Aprovada' }), feature({ id: 'b', title: 'Em análise', status: 'EM_ANALISE' })]);
+test('só as funcionalidades aprovadas (ou já em desenvolvimento ou concluídas) e sem milestone aparecem em "Sem milestone"', async () => {
+  const api = apiWith(
+    [],
+    [
+      feature({ id: 'a', title: 'Aprovada' }),
+      feature({ id: 'b', title: 'Em análise', status: 'EM_ANALISE' }),
+      feature({ id: 'c', title: 'Já no sprint', status: 'EM_DESENVOLVIMENTO' }),
+      feature({ id: 'd', title: 'Concluída', status: 'CONCLUIDA' }),
+      feature({ id: 'e', title: 'Rejeitada', status: 'REJEITADO' }),
+    ],
+  );
   render(<Milestones api={api} />);
 
   expect(await screen.findByText('Aprovada')).toBeTruthy();
+  expect(screen.getByText('Já no sprint')).toBeTruthy();
+  expect(screen.getByText('Concluída')).toBeTruthy();
   expect(screen.queryByText('Em análise')).toBeNull();
+  expect(screen.queryByText('Rejeitada')).toBeNull();
   expect(screen.getByText('Ainda não há milestones. Crie uma para agrupar funcionalidades.')).toBeTruthy();
 });
 

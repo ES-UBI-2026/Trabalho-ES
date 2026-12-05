@@ -4,6 +4,7 @@ import { startApp, token } from './helpers.js';
 import { Role } from '../src/domain/enums.js';
 import { RegisterUser } from '../src/usecases/RegisterUser.js';
 import { InMemoryUserRepository } from '../src/infrastructure/InMemoryUserRepository.js';
+import * as passwordHasher from '../src/infrastructure/passwordHasher.js';
 
 let app;
 let users;
@@ -17,7 +18,7 @@ const setRole = (id, role, tk = as(admin)) => app.call('PATCH', `/api/admin/user
 
 before(async () => {
   users = new InMemoryUserRepository();
-  const register = new RegisterUser(users);
+  const register = new RegisterUser(users, passwordHasher);
   const make = (name, email, role) => register.execute({ name, email, password: 'umaPalavraPasse', role });
   admin = await make('Admin RoadFlow', 'admin@roadflow.pt', Role.ADMIN);
   helena = await make('Helena Ribeiro', 'helena@roadflow.pt', Role.CUSTOMER);
@@ -93,7 +94,7 @@ test('criar conta continua a dar sempre Cliente, mesmo a pedir Administrador', a
 
 test('o Administrador também submete pedidos e conclui qualquer pedido em desenvolvimento; um developer de fora continua sem poder', async () => {
   const a = as(admin);
-  const dev = await new RegisterUser(users).execute({ name: 'Dev Atribuído', email: 'dev.atribuido@roadflow.pt', password: 'umaPalavraPasse', role: Role.SOFTWARE_DEVELOPER });
+  const dev = await new RegisterUser(users, passwordHasher).execute({ name: 'Dev Atribuído', email: 'dev.atribuido@roadflow.pt', password: 'umaPalavraPasse', role: Role.SOFTWARE_DEVELOPER });
   const submitted = await app.call('POST', '/api/features', { tk: a, body: { title: 'Pedido do próprio Administrador', description: 'D' } });
   assert.equal(submitted.status, 201);
   const { id } = await json(submitted);

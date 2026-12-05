@@ -4,6 +4,7 @@ import { startApp, token } from './helpers.js';
 import { Role } from '../src/domain/enums.js';
 import { RegisterUser } from '../src/usecases/RegisterUser.js';
 import { InMemoryUserRepository } from '../src/infrastructure/InMemoryUserRepository.js';
+import * as passwordHasher from '../src/infrastructure/passwordHasher.js';
 
 let app;
 let tiago;
@@ -21,7 +22,7 @@ const roadmap = async (query = '', tk = dev()) => json(await app.call('GET', `/a
 
 before(async () => {
   const users = new InMemoryUserRepository();
-  tiago = await new RegisterUser(users).execute({ name: 'Tiago Silva', email: 'tiago@roadflow.pt', password: 'umaPalavraPasse', role: Role.SOFTWARE_DEVELOPER });
+  tiago = await new RegisterUser(users, passwordHasher).execute({ name: 'Tiago Silva', email: 'tiago@roadflow.pt', password: 'umaPalavraPasse', role: Role.SOFTWARE_DEVELOPER });
   app = await startApp({ userRepository: users });
 });
 after(() => app.close());

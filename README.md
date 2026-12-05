@@ -88,7 +88,7 @@ Ou, com o `TEST_DATABASE_URL` já no `backend/.env`: `npm run test:db` (nenhum t
 - **Dados por perfil:** a API só devolve ao Cliente os pedidos não rejeitados e os seus; a pontuação, o impacto, o esforço e quem submeteu cada pedido ficam só para a equipa.
 - **Limites:** no máximo 10 tentativas de entrada por IP e email em 15 minutos, e 10 contas novas por IP numa hora (contadores em memória; devolve 429). A API manda cabeçalhos de proteção e não anuncia a framework.
 - **`JWT_SECRET`:** sem ele a API gera um aleatório em cada arranque; valores de exemplo ou com menos de 32 caracteres são recusados, e em produção é obrigatório.
-- **API só local:** escuta em `127.0.0.1` (`HOST`); com o registo aberto, expô-la à rede deixaria qualquer pessoa criar uma conta de Product Owner.
+- **API só local:** escuta em `127.0.0.1` (`HOST`). Com `HOST` fora desta máquina (ou `NODE_ENV=production`) a API recusa arrancar se `SEED_DEMO_USERS` ou `ENABLE_DEV_TOKENS` estiverem ligados, porque as contas de demonstração incluem um Administrador com a palavra-passe pública do `.env.example` (`src/startupChecks.js`).
 - **IA simulada:** `HeuristicEstimator` dá impacto e esforço fixos por categoria; a fórmula de prioridade é real. Trocar por uma chamada à LLM API.
 - **Títulos duplicados:** comparação por igualdade (sem maiúsculas, acentos e espaços extra).
 - **Milestones:** arrastam-se as funcionalidades entre colunas (ou escolhe-se a funcionalidade e depois a milestone). Não há botão para apagar ou editar uma milestone.
@@ -97,7 +97,7 @@ Ou, com o `TEST_DATABASE_URL` já no `backend/.env`: `npm run test:db` (nenhum t
 - **Registo:** revela se um email já tem conta; os contadores dos limites perdem-se ao reiniciar a API.
 - **Comentários:** o autor aparece pelo nome da conta. Escrever `@` sugere os nomes da equipa; quem é mencionado recebe uma notificação e o `@Nome` passa a ser uma ligação ao perfil (nome, perfil e equipas). Só se mencionam developers, Product Owners e Scrum Masters.
 - **PDF das métricas:** é feito no próprio browser, só com texto (sem gráficos), para não acrescentar bibliotecas.
-- **Tokens de desenvolvimento** (`GET /api/dev/token`, `ENABLE_DEV_TOKENS`): só para testes, vêm desligados e o servidor recusa arrancar com eles em produção.
+- **Tokens de desenvolvimento** (`GET /api/dev/token`, `ENABLE_DEV_TOKENS`): só para testes, vêm desligados e o servidor recusa arrancar com eles em produção ou com a API exposta na rede.
 
 ## Origem
 

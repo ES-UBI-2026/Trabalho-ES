@@ -9,6 +9,7 @@ import { PostgresUserRepository } from '../src/infrastructure/postgres/PostgresU
 import { RegisterUser } from '../src/usecases/RegisterUser.js';
 import { createFeatureRequest } from '../src/domain/FeatureRequest.js';
 import { createNotification, createSprint, createTeam } from '../src/domain/Planning.js';
+import * as passwordHasher from '../src/infrastructure/passwordHasher.js';
 
 // Só corre com uma base de dados real: docker compose up -d e
 // TEST_DATABASE_URL=postgres://roadflow_user:roadflow_password@localhost:5432/roadflow_db
@@ -115,7 +116,7 @@ test('notificações: guardam-se, listam-se do mais novo para o mais antigo e s�
 });
 
 test('utilizadores: lista por perfil, por ordem de nome', { skip }, async () => {
-  const register = new RegisterUser(users);
+  const register = new RegisterUser(users, passwordHasher);
   await register.execute({ name: 'Zé Developer', email: `${NAME}-z@roadflow.pt`, password: 'umaPalavraPasse', role: 'SOFTWARE_DEVELOPER' });
   await register.execute({ name: 'Ana Developer', email: `${NAME}-a@roadflow.pt`, password: 'umaPalavraPasse', role: 'SOFTWARE_DEVELOPER' });
   const mine = (await users.listByRole('SOFTWARE_DEVELOPER')).filter((u) => u.email.startsWith(NAME));

@@ -1,5 +1,4 @@
 import { FeatureStatus, STAFF_ROLES as STAFF } from '../domain/enums.js';
-import { InMemoryAttachmentRepository } from '../infrastructure/InMemoryAttachmentRepository.js';
 
 // O que um Cliente pode ver de um pedido: nada interno (pontuação, impacto, esforço, quem o submeteu).
 const PUBLIC_FIELDS = ['id', 'title', 'description', 'category', 'tags', 'status', 'createdAt', 'milestoneId'];
@@ -9,7 +8,8 @@ const pick = (feature) => Object.fromEntries(PUBLIC_FIELDS.map((field) => [field
 // A equipa vê tudo. O Cliente só vê os pedidos que não foram rejeitados e os seus (com o motivo da rejeição, ecrã M11):
 // o filtro é feito aqui, e não só no ecrã, porque quem abrir as ferramentas do browser vê tudo o que a API devolver.
 export class ListFeatures {
-  constructor(featureRepository, attachmentRepository = new InMemoryAttachmentRepository()) {
+  // O repositório de anexos chega pela ligação em http/app.js; sem ele, nenhum pedido aparece com anexo.
+  constructor(featureRepository, attachmentRepository = null) {
     this.repo = featureRepository;
     this.attachments = attachmentRepository;
   }
@@ -19,7 +19,7 @@ export class ListFeatures {
       this.repo.list(),
       this.repo.countVotesByFeature(),
       this.repo.votedFeatureIds(userId),
-      this.attachments.listMeta(),
+      this.attachments ? this.attachments.listMeta() : new Map(),
     ]);
     // "mine": os pedidos do próprio utilizador, para o ecrã "Os meus pedidos" (M11).
     // "attachment": nome, tipo e tamanho do anexo (o conteúdo só se descarrega à parte); só a equipa e o autor o veem.

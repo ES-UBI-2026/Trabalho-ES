@@ -55,3 +55,24 @@ test('US2 CA3: ao comparar títulos ignora maiúsculas, acentos e espaços', asy
   await submit.execute({ ...valid, title: 'Autenticação  por 2FA' });
   await assert.rejects(submit.execute({ ...valid, title: ' autenticacao por 2fa ' }), DuplicateError);
 });
+
+test('UC1 "Enviar Confirmação": quem submete recebe uma notificação com o título do pedido', async () => {
+  const repo = new InMemoryFeatureRepository();
+  const sent = [];
+  const submit = new SubmitFeature(repo, null, { notify: async (n) => sent.push(n) });
+  const feature = await submit.execute(valid);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].userId, 'u1');
+  assert.equal(sent[0].featureId, feature.id);
+  assert.match(sent[0].message, /Modo Escuro/);
+});
+
+test('UC1: um pedido inválido ou duplicado não envia confirmação', async () => {
+  const repo = new InMemoryFeatureRepository();
+  const sent = [];
+  const submit = new SubmitFeature(repo, null, { notify: async (n) => sent.push(n) });
+  await submit.execute(valid);
+  await assert.rejects(submit.execute({ ...valid, title: '' }), ValidationError);
+  await assert.rejects(submit.execute({ ...valid, submitterId: 'u2' }), DuplicateError);
+  assert.equal(sent.length, 1);
+});

@@ -9,6 +9,7 @@ import { InMemoryCommentRepository } from '../src/infrastructure/InMemoryComment
 import { InMemoryUserRepository } from '../src/infrastructure/InMemoryUserRepository.js';
 import { InMemoryNotificationRepository } from '../src/infrastructure/InMemoryNotificationRepository.js';
 import { createFeatureRequest } from '../src/domain/FeatureRequest.js';
+import * as passwordHasher from '../src/infrastructure/passwordHasher.js';
 
 async function setup() {
   const features = new InMemoryFeatureRepository();
@@ -16,7 +17,7 @@ async function setup() {
   const users = new InMemoryUserRepository();
   const notifications = new InMemoryNotificationRepository();
   const sent = [];
-  const register = new RegisterUser(users);
+  const register = new RegisterUser(users, passwordHasher);
   const person = (name, email, role) => register.execute({ name, email, password: 'umaPalavraPasse', role });
   const tiago = await person('Tiago Silva', 'tiago@x.pt', 'SOFTWARE_DEVELOPER');
   const sofia = await person('Sofia Almeida', 'sofia@x.pt', 'PRODUCT_OWNER');
@@ -62,7 +63,7 @@ test('uma menção a quem não existe não faz mal, e sem notificador o comentá
 
 test('um comentário avisa o Administrador e o developer atribuído, mas não quem comentou nem quem já foi mencionado', async () => {
   const { f, tiago, sofia, add, notifications, features } = await setup();
-  const admin = await new RegisterUser(add.users).execute({ name: 'Admin', email: 'admin@x.pt', password: 'umaPalavraPasse', role: 'ADMIN' });
+  const admin = await new RegisterUser(add.users, passwordHasher).execute({ name: 'Admin', email: 'admin@x.pt', password: 'umaPalavraPasse', role: 'ADMIN' });
   await features.assignFeature(f.id, { teamId: 't', sprintId: 's', assigneeId: tiago.id, effort: 3, impact: 3 }, 'EM_ANALISE');
 
   await add.execute({ featureId: f.id, authorId: sofia.id, authorName: sofia.name, text: 'Atenção a isto' });

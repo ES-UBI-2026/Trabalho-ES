@@ -4,6 +4,7 @@ import { startApp, token } from './helpers.js';
 import { Role } from '../src/domain/enums.js';
 import { RegisterUser } from '../src/usecases/RegisterUser.js';
 import { InMemoryUserRepository } from '../src/infrastructure/InMemoryUserRepository.js';
+import * as passwordHasher from '../src/infrastructure/passwordHasher.js';
 
 let app;
 let helena;
@@ -13,7 +14,7 @@ const json = (res) => res.json();
 
 before(async () => {
   const users = new InMemoryUserRepository();
-  const register = new RegisterUser(users);
+  const register = new RegisterUser(users, passwordHasher);
   helena = await register.execute({ name: 'Helena Ribeiro', email: 'helena@roadflow.pt', password: 'umaPalavraPasse', role: Role.CUSTOMER });
   tiago = await register.execute({ name: 'Tiago Silva', email: 'tiago@roadflow.pt', password: 'umaPalavraPasse', role: Role.SOFTWARE_DEVELOPER });
   app = await startApp({ userRepository: users, emailSender: { send: async () => {} } });

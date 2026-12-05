@@ -145,7 +145,7 @@ Formato: *Considerando / Se / Então*, como na versão do Sprint 2. O texto mant
 - Então o sistema recusa o voto (a API responde 409) e o contador não muda
 - E a funcionalidade já não aparece na lista pública de pedidos
 
-## US6 — Consulta de métricas (C6) *(CA1 e CA2 implementados; CA3 por fazer)*
+## US6 — Consulta de métricas (C6) *(CA1, CA2, CA3 e CA4 implementados)*
 
 **Enquanto** **Scrum Master** **pretendo** visualizar dashboards automáticos com o Cycle Time e Lead Time **para** medir a capacidade de entrega e velocidade da equipa.
 
@@ -154,6 +154,7 @@ Formato: *Considerando / Se / Então*, como na versão do Sprint 2. O texto mant
 - E existem Sprints concluídos com tarefas finalizadas
 - Se aceder ao separador de Dashboards analíticos
 - Então o sistema gera e apresenta gráficos detalhados para Lead Time e Cycle Time
+- E mostra a carga por equipa (pontos ocupados face à capacidade)
 
 **CA2 — Exportação de métricas** *(implementado em CSV e em PDF; o PDF é só texto)*
 - Considerando que o **Scrum Master** está no separador de Dashboards analíticos
@@ -165,7 +166,12 @@ Formato: *Considerando / Se / Então*, como na versão do Sprint 2. O texto mant
 - Se aplicar filtros específicos por Equipa ou por Sprint
 - Então os gráficos atualizam instantaneamente para refletir apenas os dados correspondentes aos parâmetros selecionados
 
-> **Definições:** Lead Time = da submissão ("Em análise") até "Concluída". Cycle Time = de "Em desenvolvimento" até "Concluída". Saem do histórico de estados.
+**CA4 — Métricas de pedidos, releases e roadmap** *(implementado)*
+- Considerando que o **Scrum Master** visualiza os dashboards analíticos
+- Então o sistema mostra o número de pedidos submetidos (no total e por estado), os aprovados vs rejeitados, as features por release (pedidos e concluídos de cada milestone) e o progresso do roadmap (concluídos face aos pedidos com sprint ou milestone)
+- E estes valores respeitam os filtros do CA3 e entram na exportação do CA2
+
+> **Definições:** Lead Time = da submissão ("Em análise") até "Concluída". Cycle Time = da **primeira** passagem a "Em desenvolvimento" até "Concluída" (desatribuir e voltar a atribuir não o recomeça). Saem do histórico de estados (`listTransitions()`, igual em memória e no PostgreSQL). Aprovados vs rejeitados contam as decisões do histórico (de "Em análise" para "Aprovado" ou "Rejeitado").
 
 ## US7 — Comentários em tarefas (C7)
 
@@ -266,7 +272,7 @@ Não tem história própria: faz parte do fluxo "Classificar Estado" do diagrama
 | US3 | — | CA1, CA2, CA3 |
 | US4 | — | CA1, CA2 |
 | US5 | CA1, CA2, CA3 | — |
-| US6 | — | CA1, CA2, CA3 |
+| US6 | CA1, CA2, CA3, CA4 | — |
 | US7 | CA1 | CA2 |
 | US8 | CA1, CA2 | arrastar e largar |
 | R1 | CA1, CA2, CA3 | — |

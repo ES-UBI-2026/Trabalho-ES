@@ -137,3 +137,63 @@ test('mostra a carga por equipa: pontos ocupados face à capacidade, em desenvol
   expect(screen.getByText('9 de 12 pts')).toBeTruthy();
   expect(screen.getByText('2 em desenvolvimento · 3 concluídos')).toBeTruthy();
 });
+
+const full = {
+  ...metrics,
+  submitted: { total: 7, byStatus: { EM_ANALISE: 2, APROVADO: 1, REJEITADO: 1, EM_DESENVOLVIMENTO: 1, CONCLUIDA: 2 } },
+  decisions: { approved: 5, rejected: 1 },
+  roadmapProgress: { total: 3, completed: 2, percent: 67 },
+  releases: [{ id: 'm1', title: 'Release 1', releaseDate: '2027-01-15', total: 3, completed: 2, percent: 67 }],
+};
+
+test('US6: mostra pedidos submetidos, aprovados vs rejeitados, progresso do roadmap e features por release', async () => {
+  render(<Dashboard api={apiWith({ status: 200, body: full })} />);
+
+  expect((await screen.findByText('Pedidos submetidos')).nextSibling.textContent).toBe('7');
+  expect(screen.getByText('2 em análise · 1 aprovados · 1 em desenvolvimento · 2 concluídos · 1 rejeitados')).toBeTruthy();
+  expect(screen.getByText('Aprovados vs rejeitados').nextSibling.textContent).toBe('5 / 1');
+  expect(screen.getByText('Progresso do roadmap').nextSibling.textContent).toBe('67 %');
+  expect(screen.getByText('2 de 3 pedidos do roadmap concluídos')).toBeTruthy();
+  const row = screen.getByRole('row', { name: /Release 1/ });
+  expect(row.textContent).toContain('15/01/2027');
+  expect(row.textContent).toContain('67 %');
+});
+
+test('sem milestones diz isso na tabela de releases; com pedidos e nada concluído deixa exportar', async () => {
+  const none = { completed: 0, averageLeadTimeHours: null, averageCycleTimeHours: null, features: [], ...full, releases: [] };
+  render(<Dashboard api={apiWith({ status: 200, body: { ...none, completed: 0, features: [] } })} />);
+
+  expect(await screen.findByText('Ainda não há milestones. A Product Owner cria-as no ecrã Milestones.')).toBeTruthy();
+  expect(screen.getByText('Ainda não há pedidos concluídos.')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Exportar CSV' })).toBeTruthy();
+});
+
+test('US6 CA2: o CSV e o PDF levam as métricas novas', async () => {
+  const blobs = [];
+  URL.createObjectURL = vi.fn((b) => (blobs.push(b), 'blob:teste'));
+  URL.revokeObjectURL = vi.fn();
+  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+  const user = userEvent.setup();
+  render(<Dashboard api={apiWith({ status: 200, body: full })} />);
+
+  await user.click(await screen.findByRole('button', { name: 'Exportar CSV' }));
+  await user.click(screen.getByRole('button', { name: 'Exportar PDF' }));
+  const read = (blob, how) =>
+    new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader[how](blob);
+    });
+  const csv = await read(blobs[0], 'readAsText');
+  expect(csv).toContain('Pedidos submetidos;7');
+  expect(csv).toContain('"Pedidos rejeitados";1');
+  expect(csv).toContain('Aprovados;5');
+  expect(csv).toContain('Progresso do roadmap (%);67');
+  expect(csv).toContain('"Release 1";15/01/2027;3;2;67');
+  const pdf = await read(blobs[1], 'readAsBinaryString');
+  expect(pdf).toContain('Pedidos submetidos: 7');
+  expect(pdf).toContain('Aprovados vs rejeitados: 5 aprovados, 1 rejeitados');
+  expect(pdf).toContain('Release 1 \\(15/01/2027\\): 2 de 3 conclu\xeddos, 67 %'); // o PDF escapa os parênteses
+  expect(pdf).toContain('1 em desenvolvimento \xb7 2 conclu\xeddos \xb7 1 rejeitados');
+  click.mockRestore();
+});

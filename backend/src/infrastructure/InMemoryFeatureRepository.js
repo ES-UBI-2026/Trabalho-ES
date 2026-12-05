@@ -4,10 +4,21 @@ export class InMemoryFeatureRepository {
   #votes = new Map(); // featureId -> Set de userId
   #adjustments = [];
   #dependencies = []; // { featureId, dependsOnId }
+  #transitions = []; // histórico de estados, como a tabela state_transition_logs do Postgres
+
+  #log(featureId, fromState, toState, changedAt = new Date()) {
+    this.#transitions.push({ featureId, fromState, toState, changedAt });
+  }
 
   async add(feature) {
     this.#features.set(feature.id, { ...feature });
+    this.#log(feature.id, null, feature.status, feature.createdAt);
     return feature;
+  }
+
+  // Histórico de estados de todos os pedidos, do mais antigo para o mais recente (base das métricas).
+  async listTransitions() {
+    return this.#transitions.map((t) => ({ ...t }));
   }
 
   async list() {
@@ -31,6 +42,7 @@ export class InMemoryFeatureRepository {
     const f = this.#features.get(id);
     if (!f || f.status !== from) return false;
     Object.assign(f, { teamId, sprintId, assigneeId, status: 'EM_DESENVOLVIMENTO', startedAt: f.startedAt ?? new Date() });
+    this.#log(id, from, 'EM_DESENVOLVIMENTO');
     if (effort != null) f.effort = effort;
     if (impact != null) f.impact = impact;
     return true;
@@ -41,6 +53,7 @@ export class InMemoryFeatureRepository {
     const f = this.#features.get(id);
     if (!f || f.status !== from) return false;
     Object.assign(f, { teamId: null, sprintId: null, assigneeId: null, status: 'APROVADO', startedAt: null });
+    this.#log(id, from, 'APROVADO');
     return true;
   }
 
@@ -80,6 +93,7 @@ export class InMemoryFeatureRepository {
     const f = this.#features.get(id);
     if (!f || (from !== undefined && f.status !== from)) return false;
     const now = new Date();
+    this.#log(id, f.status, status, now);
     Object.assign(f, { status, decisionNote });
     if (status === 'EM_DESENVOLVIMENTO') f.startedAt ??= now; // início do Cycle Time
     if (status === 'CONCLUIDA') f.completedAt = now;

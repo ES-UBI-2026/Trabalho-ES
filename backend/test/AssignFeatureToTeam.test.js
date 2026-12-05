@@ -12,6 +12,7 @@ import { createFeatureRequest } from '../src/domain/FeatureRequest.js';
 import { createSprint, createTeam } from '../src/domain/Planning.js';
 import { RegisterUser } from '../src/usecases/RegisterUser.js';
 import { CapacityExceededError, InvalidStateError, NotFoundError, ValidationError } from '../src/domain/errors.js';
+import * as passwordHasher from '../src/infrastructure/passwordHasher.js';
 
 async function setup({ capacityPoints = 8 } = {}) {
   const features = new InMemoryFeatureRepository();
@@ -20,7 +21,7 @@ async function setup({ capacityPoints = 8 } = {}) {
   const users = new InMemoryUserRepository();
   const notifications = new InMemoryNotificationRepository();
   const sent = [];
-  const tiago = await new RegisterUser(users).execute({ name: 'Tiago Silva', email: 'tiago@roadflow.pt', password: 'umaPalavraPasse', role: 'SOFTWARE_DEVELOPER' });
+  const tiago = await new RegisterUser(users, passwordHasher).execute({ name: 'Tiago Silva', email: 'tiago@roadflow.pt', password: 'umaPalavraPasse', role: 'SOFTWARE_DEVELOPER' });
   const team = createTeam({ name: 'Alfa', capacityPoints, memberIds: [tiago.id] });
   const sprint = createSprint({ name: 'Sprint 5', startsOn: '2026-12-01', endsOn: '2026-12-14' });
   await teams.add(team);
@@ -80,7 +81,7 @@ test('US3 CA3: o developer atribuído recebe a notificação e o email; sem deve
 
 test('o Administrador recebe uma notificação de cada atribuição, tenha ou não developer', async () => {
   const { uc, add, team, sprint, tiago, notifications } = await setup();
-  const admin = await new RegisterUser(uc.notifier.users).execute({ name: 'Admin', email: 'admin@roadflow.pt', password: 'umaPalavraPasse', role: 'ADMIN' });
+  const admin = await new RegisterUser(uc.notifier.users, passwordHasher).execute({ name: 'Admin', email: 'admin@roadflow.pt', password: 'umaPalavraPasse', role: 'ADMIN' });
   await uc.execute({ featureId: await add('Com dev', 'INTERFACE'), teamId: team.id, sprintId: sprint.id, assigneeId: tiago.id });
   await uc.execute({ featureId: await add('Sem dev', 'INTERFACE'), teamId: team.id, sprintId: sprint.id });
   assert.equal((await notifications.listByUser(admin.id)).length, 2);

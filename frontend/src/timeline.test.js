@@ -1,4 +1,4 @@
-import { test, expect } from 'vitest';
+import { test, expect, assert } from 'vitest';
 import { buildTimeline, DAY, featureSpan, toMs } from './timeline.js';
 
 const NOW = Date.parse('2026-12-08T12:00:00Z');

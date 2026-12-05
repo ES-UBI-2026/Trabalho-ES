@@ -4,6 +4,7 @@ import { createPool, initSchema } from '../src/infrastructure/postgres/db.js';
 import { PostgresUserRepository } from '../src/infrastructure/postgres/PostgresUserRepository.js';
 import { PostgresPasswordResetRepository } from '../src/infrastructure/postgres/PostgresPasswordResetRepository.js';
 import { RegisterUser } from '../src/usecases/RegisterUser.js';
+import * as passwordHasher from '../src/infrastructure/passwordHasher.js';
 
 // Só corre com uma base de dados real (ver PostgresPlanning.test.js).
 const url = process.env.TEST_DATABASE_URL;
@@ -26,7 +27,7 @@ after(async () => {
   await pool.end();
 });
 
-const newUser = (n) => new RegisterUser(users).execute({ name: 'Teste Recuperar', email: `${PREFIX}${n}@exemplo.pt`, password: 'palavraPasseAntiga', role: 'CUSTOMER' });
+const newUser = (n) => new RegisterUser(users, passwordHasher).execute({ name: 'Teste Recuperar', email: `${PREFIX}${n}@exemplo.pt`, password: 'palavraPasseAntiga', role: 'CUSTOMER' });
 const inOneHour = () => new Date(Date.now() + 3_600_000);
 
 test('o token gasta-se uma vez, e um pedido novo anula o anterior', { skip }, async () => {

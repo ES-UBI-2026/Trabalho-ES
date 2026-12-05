@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { createPool, initSchema } from '../src/infrastructure/postgres/db.js';
 import { PostgresUserRepository } from '../src/infrastructure/postgres/PostgresUserRepository.js';
 import { RegisterUser } from '../src/usecases/RegisterUser.js';
+import * as passwordHasher from '../src/infrastructure/passwordHasher.js';
 
 // Só corre com uma base de dados real (ver PostgresPlanning.test.js).
 const url = process.env.TEST_DATABASE_URL;
@@ -24,7 +25,7 @@ after(async () => {
 });
 
 test('listar contas e mudar o perfil de uma', { skip }, async () => {
-  const u = await new RegisterUser(users).execute({ name: 'Teste Admin', email: `${PREFIX}@exemplo.pt`, password: 'umaPalavraPasse', role: 'CUSTOMER' });
+  const u = await new RegisterUser(users, passwordHasher).execute({ name: 'Teste Admin', email: `${PREFIX}@exemplo.pt`, password: 'umaPalavraPasse', role: 'CUSTOMER' });
   assert.ok((await users.listAll()).some((x) => x.id === u.id && x.role === 'CUSTOMER'));
   await users.updateRole(u.id, 'ADMIN');
   assert.equal((await users.findById(u.id)).role, 'ADMIN');

@@ -10,6 +10,7 @@ import { LoginUser } from '../src/usecases/LoginUser.js';
 import { createFeatureRequest } from '../src/domain/FeatureRequest.js';
 import { createComment } from '../src/domain/Comment.js';
 import { EmailTakenError, InvalidCredentialsError } from '../src/domain/errors.js';
+import * as passwordHasher from '../src/infrastructure/passwordHasher.js';
 
 // Só corre com uma base de dados real: docker compose up -d e
 // TEST_DATABASE_URL=postgres://roadflow_user:roadflow_password@localhost:5432/roadflow_db
@@ -80,13 +81,13 @@ test('o comentário guarda o nome do autor', { skip }, async () => {
 
 test('criar conta e entrar: a palavra-passe fica com hash e o email é único sem olhar a maiúsculas', { skip }, async () => {
   const email = `${EMAIL_PREFIX}-a@roadflow.pt`;
-  const user = await new RegisterUser(users).execute({ name: 'Conta de teste', email, password: 'umaPalavraPasse', role: 'CUSTOMER' });
+  const user = await new RegisterUser(users, passwordHasher).execute({ name: 'Conta de teste', email, password: 'umaPalavraPasse', role: 'CUSTOMER' });
 
   const stored = await users.findByEmail(email.toUpperCase());
   assert.equal(stored.id, user.id);
   assert.equal(stored.passwordHash.includes('umaPalavraPasse'), false);
 
-  const login = new LoginUser(users);
+  const login = new LoginUser(users, passwordHasher);
   assert.equal((await login.execute({ email, password: 'umaPalavraPasse' })).id, user.id);
   await assert.rejects(login.execute({ email, password: 'errada-errada' }), InvalidCredentialsError);
 

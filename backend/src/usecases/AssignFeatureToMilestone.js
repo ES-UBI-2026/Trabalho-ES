@@ -1,7 +1,11 @@
 import { FeatureStatus } from '../domain/enums.js';
 import { InvalidStateError, NotFoundError } from '../domain/errors.js';
 
-// US8 CA2: só se agrupam funcionalidades aprovadas; cada uma fica em no máximo uma milestone.
+// Pedidos que já foram aprovados: continuam a poder ir para uma release depois de atribuídos a um sprint
+// (no diagrama de atividades, "Associar a Milestone" vem depois de "Atribuir ao Sprint Backlog").
+export const MILESTONE_STATUSES = Object.freeze([FeatureStatus.APROVADO, FeatureStatus.EM_DESENVOLVIMENTO, FeatureStatus.CONCLUIDA]);
+
+// US8 CA2: só se agrupam funcionalidades aprovadas (ou já em desenvolvimento ou concluídas); cada uma fica em no máximo uma milestone.
 export class AssignFeatureToMilestone {
   constructor(milestoneRepository, featureRepository) {
     this.milestones = milestoneRepository;
@@ -12,7 +16,7 @@ export class AssignFeatureToMilestone {
     if (!(await this.milestones.findById(milestoneId))) throw new NotFoundError('Milestone não encontrada');
     const feature = await this.features.findById(featureId);
     if (!feature) throw new NotFoundError('Funcionalidade não encontrada');
-    if (feature.status !== FeatureStatus.APROVADO) {
+    if (!MILESTONE_STATUSES.includes(feature.status)) {
       throw new InvalidStateError('Só é possível associar funcionalidades aprovadas');
     }
 

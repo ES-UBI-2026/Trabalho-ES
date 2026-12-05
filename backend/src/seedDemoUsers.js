@@ -1,4 +1,5 @@
 import { RegisterUser } from './usecases/RegisterUser.js';
+import * as passwordHasher from './infrastructure/passwordHasher.js';
 import { createSprint, createTeam } from './domain/Planning.js';
 
 // Contas de demonstração (as personas do protótipo). Só se criam quando o arranque o pede (SEED_DEMO_USERS).
@@ -11,7 +12,7 @@ export const DEMO_USERS = [
 ];
 
 export async function seedDemoUsers(userRepository, password) {
-  const register = new RegisterUser(userRepository);
+  const register = new RegisterUser(userRepository, passwordHasher);
   for (const user of DEMO_USERS) {
     if (!(await userRepository.findByEmail(user.email))) await register.execute({ ...user, password });
   }

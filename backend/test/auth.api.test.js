@@ -4,6 +4,7 @@ import { startApp, token, sessionToken } from './helpers.js';
 import { Role } from '../src/domain/enums.js';
 import { RegisterUser } from '../src/usecases/RegisterUser.js';
 import { InMemoryUserRepository } from '../src/infrastructure/InMemoryUserRepository.js';
+import * as passwordHasher from '../src/infrastructure/passwordHasher.js';
 
 let app;
 const account = { name: 'Sofia Almeida', email: 'sofia@roadflow.pt', password: 'umaPalavraPasse', role: Role.PRODUCT_OWNER };
@@ -13,8 +14,8 @@ const login = (body) => app.call('POST', '/api/auth/login', { body });
 // Registar cria sempre um Cliente; as contas dos outros perfis são criadas pela equipa (aqui, direto no repositório).
 before(async () => {
   const users = new InMemoryUserRepository();
-  await new RegisterUser(users).execute(account);
-  await new RegisterUser(users).execute({ name: 'Tiago Silva', email: 'tiago@roadflow.pt', password: 'umaPalavraPasse', role: Role.SOFTWARE_DEVELOPER });
+  await new RegisterUser(users, passwordHasher).execute(account);
+  await new RegisterUser(users, passwordHasher).execute({ name: 'Tiago Silva', email: 'tiago@roadflow.pt', password: 'umaPalavraPasse', role: Role.SOFTWARE_DEVELOPER });
   app = await startApp({ userRepository: users });
 });
 after(() => app.close());

@@ -1,7 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { passwordProblem, normalizeEmail } from '../domain/User.js';
 import { InvalidResetTokenError, ValidationError } from '../domain/errors.js';
-import { hashPassword } from '../infrastructure/passwordHasher.js';
 
 export const RESET_HOURS = 1;
 const hashToken = (token) => createHash('sha256').update(token).digest('hex');
@@ -34,7 +33,10 @@ export class RequestPasswordReset {
 
 // A ligação do email: define a palavra-passe nova. O token gasta-se ao usar, e as sessões iniciadas antes deixam de valer.
 export class ResetPassword {
-  constructor({ userRepository, resetRepository }) {
+  // hasher: { hashPassword } (o scrypt de infrastructure/passwordHasher.js, ligado em http/app.js).
+  constructor({ userRepository, resetRepository, hasher }) {
+    if (!hasher?.hashPassword) throw new Error('ResetPassword precisa de um hasher');
+    this.hasher = hasher;
     this.users = userRepository;
     this.resets = resetRepository;
   }
@@ -43,7 +45,7 @@ export class ResetPassword {
     const problem = passwordProblem(password);
     if (problem) throw new ValidationError({ password: problem }); // antes de gastar o token: dá para tentar outra vez
     if (typeof token !== 'string' || !token) throw new InvalidResetTokenError();
-    const passwordHash = await hashPassword(password); // antes de gastar o token: só falta gravar
+    const passwordHash = await this.hasher.hashPassword(password); // antes de gastar o token: só falta gravar
     const userId = await this.resets.consume(hashToken(token));
     if (!userId) throw new InvalidResetTokenError();
     await this.users.updatePassword(userId, passwordHash);

@@ -1,16 +1,17 @@
-import { test, before, after } from 'node:test';
+import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { startApp, token, sessionToken } from './helpers.js';
 import { Role } from '../src/domain/enums.js';
 import { RegisterUser } from '../src/usecases/RegisterUser.js';
 import { InMemoryUserRepository } from '../src/infrastructure/InMemoryUserRepository.js';
+import * as passwordHasher from '../src/infrastructure/passwordHasher.js';
 
 const account = { name: 'Sofia Almeida', email: 'sofia@roadflow.pt', password: 'umaPalavraPasse', role: Role.PRODUCT_OWNER };
 let users;
 
 before(async () => {
   users = new InMemoryUserRepository();
-  await new RegisterUser(users).execute(account);
+  await new RegisterUser(users, passwordHasher).execute(account);
 });
 
 test('a API não anuncia a framework e manda cabeçalhos de proteção', async () => {

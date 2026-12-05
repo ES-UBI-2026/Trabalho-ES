@@ -22,6 +22,7 @@ import { PostgresNotificationRepository } from './infrastructure/postgres/Postgr
 import { InMemoryAttachmentRepository } from './infrastructure/InMemoryAttachmentRepository.js';
 import { PostgresAttachmentRepository } from './infrastructure/postgres/PostgresAttachmentRepository.js';
 import { resolveJwtSecret } from './jwtSecret.js';
+import { startupProblems } from './startupChecks.js';
 import { LogEmailSender } from './infrastructure/LogEmailSender.js';
 import { SmtpEmailSender } from './infrastructure/SmtpEmailSender.js';
 import { InMemoryPasswordResetRepository } from './infrastructure/InMemoryPasswordResetRepository.js';
@@ -34,9 +35,9 @@ const { SMTP_HOST, SMTP_PORT, SMTP_SECURE, SMTP_USER, SMTP_PASS, SMTP_FROM, APP_
 const production = NODE_ENV === 'production';
 const { secret: jwtSecret, generated } = resolveJwtSecret(JWT_SECRET, { production });
 if (generated) console.warn('JWT_SECRET não definido: gerado um aleatório (as sessões acabam ao reiniciar a API)');
-if (NODE_ENV === 'production' && ENABLE_DEV_TOKENS === 'true') throw new Error('ENABLE_DEV_TOKENS não pode estar ligado em produção');
+const problems = startupProblems({ NODE_ENV, HOST, ENABLE_DEV_TOKENS, SEED_DEMO_USERS, DEMO_PASSWORD });
+if (problems.length) throw new Error(`Arranque recusado: ${problems.join('; ')}`);
 if (ENABLE_DEV_TOKENS === 'true') console.warn('ENABLE_DEV_TOKENS ligado: qualquer pessoa pode pedir um token de qualquer perfil, Administrador incluído. Só para desenvolvimento.');
-if (NODE_ENV === 'production' && SEED_DEMO_USERS === 'true') throw new Error('SEED_DEMO_USERS não pode estar ligado em produção');
 
 let repositories;
 if (DATABASE_URL) {
@@ -72,7 +73,6 @@ if (DATABASE_URL) {
 }
 
 if (SEED_DEMO_USERS === 'true') {
-  if (!DEMO_PASSWORD) throw new Error('DEMO_PASSWORD é obrigatório com SEED_DEMO_USERS=true');
   await seedDemoUsers(repositories.userRepository, DEMO_PASSWORD);
   await seedDemoPlanning(repositories);
   console.log(`Contas de demonstração: ${DEMO_USERS.map((u) => u.email).join(', ')}`);

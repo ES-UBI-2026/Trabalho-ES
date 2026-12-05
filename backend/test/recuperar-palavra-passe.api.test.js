@@ -6,6 +6,7 @@ import { InMemoryUserRepository } from '../src/infrastructure/InMemoryUserReposi
 import { InMemoryPasswordResetRepository } from '../src/infrastructure/InMemoryPasswordResetRepository.js';
 import { RegisterUser } from '../src/usecases/RegisterUser.js';
 import { Role } from '../src/domain/enums.js';
+import * as passwordHasher from '../src/infrastructure/passwordHasher.js';
 
 const OLD = 'palavraPasseAntiga';
 const NEW = 'palavraPasseNova1';
@@ -15,7 +16,7 @@ async function setup(options = {}) {
   const users = new InMemoryUserRepository();
   const resets = new InMemoryPasswordResetRepository();
   const sent = [];
-  const user = await new RegisterUser(users).execute({ name: 'Helena Ribeiro', email: 'helena@roadflow.pt', password: OLD, role: Role.CUSTOMER });
+  const user = await new RegisterUser(users, passwordHasher).execute({ name: 'Helena Ribeiro', email: 'helena@roadflow.pt', password: OLD, role: Role.CUSTOMER });
   const app = await startApp({ userRepository: users, passwordResetRepository: resets, appUrl: 'http://localhost:5173', emailSender: { send: async (m) => sent.push(m) }, ...options });
   const forgot = (email) => app.call('POST', '/api/auth/forgot-password', { body: { email } });
   const reset = (token, password) => app.call('POST', '/api/auth/reset-password', { body: { token, password } });

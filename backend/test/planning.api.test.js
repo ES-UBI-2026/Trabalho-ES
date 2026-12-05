@@ -4,6 +4,7 @@ import { startApp, token } from './helpers.js';
 import { Role } from '../src/domain/enums.js';
 import { RegisterUser } from '../src/usecases/RegisterUser.js';
 import { InMemoryUserRepository } from '../src/infrastructure/InMemoryUserRepository.js';
+import * as passwordHasher from '../src/infrastructure/passwordHasher.js';
 
 let app;
 let tiago;
@@ -26,7 +27,7 @@ const assign = (id, body, tk = po()) => app.call('POST', `/api/features/${id}/as
 
 before(async () => {
   const users = new InMemoryUserRepository();
-  const register = new RegisterUser(users);
+  const register = new RegisterUser(users, passwordHasher);
   const dev = (name, email) => register.execute({ name, email, password: 'umaPalavraPasse', role: Role.SOFTWARE_DEVELOPER });
   tiago = await dev('Tiago Silva', 'tiago@roadflow.pt');
   rita = await dev('Rita Dias', 'rita@roadflow.pt');

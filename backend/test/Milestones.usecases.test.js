@@ -61,6 +61,30 @@ test('US8 CA2: só se associam funcionalidades aprovadas', async () => {
   assert.equal((await features.findById(f.id)).milestoneId, null);
 });
 
+test('um pedido já atribuído a um sprint (em desenvolvimento) ou concluído também entra numa milestone', async () => {
+  const { create, assign, approved, features } = setup();
+  const m = await create.execute({ title: 'Release 1.2', releaseDate: '2026-12-15' });
+  const emCurso = await approved('Em curso');
+  await features.updateStatus(emCurso.id, FeatureStatus.EM_DESENVOLVIMENTO);
+  const feito = await approved('Feito');
+  await features.updateStatus(feito.id, FeatureStatus.CONCLUIDA);
+
+  await assign.execute({ milestoneId: m.id, featureId: emCurso.id });
+  await assign.execute({ milestoneId: m.id, featureId: feito.id });
+
+  assert.equal((await features.findById(emCurso.id)).milestoneId, m.id);
+  assert.equal((await features.findById(feito.id)).milestoneId, m.id);
+});
+
+test('um pedido rejeitado não entra numa milestone', async () => {
+  const { create, assign, pending, features } = setup();
+  const m = await create.execute({ title: 'Release 1.2', releaseDate: '2026-12-15' });
+  const f = await pending('Rejeitado');
+  await features.updateStatus(f.id, FeatureStatus.REJEITADO);
+
+  await assert.rejects(assign.execute({ milestoneId: m.id, featureId: f.id }), InvalidStateError);
+});
+
 test('milestone ou funcionalidade inexistentes lançam NotFoundError', async () => {
   const { create, assign, approved } = setup();
   const m = await create.execute({ title: 'Release 1.2', releaseDate: '2026-12-15' });

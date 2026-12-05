@@ -1,6 +1,10 @@
 # RoadFlow
 
+[![CI](https://github.com/SOpas-pt/Trabalho-ES/actions/workflows/ci.yml/badge.svg)](https://github.com/SOpas-pt/Trabalho-ES/actions/workflows/ci.yml)
+
 Feature Request & Product Roadmap Management System (Engenharia de Software 2026/27, UBI).
+
+**CI:** cada push para o `main` e cada pull request corre no GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)): no backend, `npm run lint` e `npm test` com um PostgreSQL 16 (os testes de base de dados também correm); no frontend, `npm run lint`, `npm test` e `npm run build`.
 
 ## Estado (Sprint 4)
 

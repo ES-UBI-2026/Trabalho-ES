@@ -94,6 +94,39 @@ Ou, com o `TEST_DATABASE_URL` já no `backend/.env`: `npm run test:db` (nenhum t
 
 **Chaves estrangeiras (I-13):** os ids de utilizador (autor do pedido, developer atribuído, votos, membros das equipas, comentários, ajustes de prioridade, notificações e autor de cada versão) são UUID com chave estrangeira para `users(id)`: a base de dados recusa dados de uma conta que não existe. O passo está no fim do `schema.sql` e corre em cada arranque, numa base nova ou numa que já tinha dados. Se uma coluna tiver valores que não são contas (por exemplo, restos de testes antigos), fica como estava e a API avisa na consola ao arrancar (`PostgreSQL: I-13: ...`); depois de apagar esses dados, o arranque seguinte converte-a.
 
+## Deploy (preparado, não implementado)
+
+O projeto não está publicado num servidor: dentro do âmbito do trabalho, corre localmente. Está, no entanto, preparado para o deploy, que se faz só com configuração, sem alterar código:
+
+- **Um só serviço:** a API serve também a interface compilada (`FRONTEND_DIST`), por isso basta um serviço Node (por exemplo no Render ou no Railway) e uma base PostgreSQL, sem CORS nem um segundo endereço.
+- **Base de dados:** o `schema.sql` corre em cada arranque e cria ou atualiza as tabelas sozinho, incluindo as chaves estrangeiras (I-13); não há migrações para correr à mão.
+- **Configuração por variáveis de ambiente**, nunca no Git.
+- **Proteções no arranque** (`src/startupChecks.js`): em produção a API recusa arrancar com as contas de demonstração ou os tokens de desenvolvimento ligados, e exige um `JWT_SECRET` forte.
+- **CI:** cada alteração à `main` já passou pelo lint, pelos testes com PostgreSQL e pelo build. Um job de deploy no `ci.yml`, só na `main`, seria o passo seguinte.
+
+Passos, se um dia se fizer:
+
+1. Criar uma base PostgreSQL no serviço escolhido e copiar o endereço de ligação.
+2. Criar um serviço Node a partir deste repositório, com:
+   - comando de build: `cd frontend && npm ci && npm run build && cd ../backend && npm ci`
+   - comando de arranque: `cd backend && npm start`
+3. Definir as variáveis de ambiente:
+
+| Variável | Valor |
+| --- | --- |
+| `NODE_ENV` | `production` |
+| `HOST` | `0.0.0.0` |
+| `PORT` | a porta que o serviço indicar |
+| `DATABASE_URL` | o endereço da base do passo 1 |
+| `JWT_SECRET` | 32 ou mais caracteres aleatórios (ver `.env.example`) |
+| `FRONTEND_DIST` | `../frontend/dist` |
+| `TRUST_PROXY` | `1` (o serviço põe o HTTPS à frente) |
+| `APP_URL` | o endereço público, para as ligações nos emails |
+| `SEED_DEMO_USERS`, `ENABLE_DEV_TOKENS` | `false` (a API recusa arrancar com eles ligados) |
+| `SMTP_*` | opcional, para enviar os emails a sério |
+
+4. Criar a primeira conta no ecrã "Criar conta" (fica Cliente) e torná-la Administrador na base de dados, uma única vez: `UPDATE users SET role = 'ADMIN' WHERE email = '...';`. A partir daí, o Administrador atribui os perfis na área "Administração".
+
 ## Atalhos conscientes (marcados no código com `shortcut:`)
 
 - **Perfil no registo:** quem cria a conta começa sempre como Cliente; o Administrador atribui os outros perfis.

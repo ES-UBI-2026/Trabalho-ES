@@ -195,3 +195,9 @@ SELECT pg_temp.link_user_column('comments', 'author_id');
 SELECT pg_temp.link_user_column('priority_adjustments', 'user_id');
 SELECT pg_temp.link_user_column('notifications', 'user_id');
 SELECT pg_temp.link_user_column('feature_versions', 'edited_by');
+
+-- Índices para as consultas que procuram por utilizador (o PostgreSQL não indexa as chaves estrangeiras sozinho):
+-- os votos de quem abre a lista de pedidos e os pedidos de recuperação da palavra-passe de uma conta. As notificações
+-- já têm o notifications_user_idx; as chaves primárias de votes e team_members começam pelo pedido e pela equipa.
+CREATE INDEX IF NOT EXISTS votes_user_idx ON votes (user_id);
+CREATE INDEX IF NOT EXISTS password_resets_user_idx ON password_resets (user_id);

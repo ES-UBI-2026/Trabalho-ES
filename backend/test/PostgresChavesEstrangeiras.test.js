@@ -65,6 +65,19 @@ test('I-13: as 8 colunas de utilizador são UUID com chave estrangeira para user
   assert.deepEqual(await columnState(pool, 'public'), allLinked);
 });
 
+test('as consultas por utilizador (votos e recuperação da palavra-passe) têm um índice na coluna do utilizador', { skip }, async () => {
+  const { rows } = await pool.query(
+    "SELECT tablename, indexdef FROM pg_indexes WHERE schemaname = 'public' AND indexname IN ('votes_user_idx', 'password_resets_user_idx') ORDER BY tablename",
+  );
+  assert.deepEqual(
+    rows.map((r) => [r.tablename, r.indexdef.replace(/^.* USING btree /, '')]),
+    [
+      ['password_resets', '(user_id)'],
+      ['votes', '(user_id)'],
+    ],
+  );
+});
+
 test('I-13: a base de dados recusa um pedido cujo autor não é uma conta, e aceita o de uma conta', { skip }, async () => {
   const repo = new PostgresFeatureRepository(pool);
   const orphan = createFeatureRequest({ title: `${TAG} sem conta`, description: 'Teste', submitterId: randomUUID() });

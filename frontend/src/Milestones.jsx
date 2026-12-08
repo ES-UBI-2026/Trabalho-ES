@@ -28,13 +28,15 @@ export default function Milestones({ api }) {
   const [releaseDate, setReleaseDate] = useState('');
   const [errors, setErrors] = useState({});
   const [saving, setSaving] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [errorMessage, setErrorMessage] = useState(null);
+  const [editing, setEditing] = useState(null); // { id, title, releaseDate }
+  const [editErrors, setEditErrors] = useState({});
 
   async function create(event) {
     event.preventDefault();
     setSaving(true);
     setErrors({});
-    setFailed(false);
+    setErrorMessage(null);
     try {
       const { status, body } = await api.createMilestone({ title, releaseDate });
       if (status === 201) {
@@ -45,18 +47,64 @@ export default function Milestones({ api }) {
       } else if (status === 400 && body?.fields) {
         setErrors(body.fields);
       } else {
-        setFailed(true);
+        setErrorMessage('Não foi possível guardar. Tente novamente.');
       }
     } catch {
-      setFailed(true);
+      setErrorMessage('Não foi possível guardar. Tente novamente.');
     } finally {
       setSaving(false);
     }
   }
 
+  function startEdit(m) {
+    setEditing({ id: m.id, title: m.title, releaseDate: m.releaseDate });
+    setEditErrors({});
+    setErrorMessage(null);
+  }
+
+  async function saveEdit(event) {
+    event.preventDefault();
+    setSaving(true);
+    setEditErrors({});
+    setErrorMessage(null);
+    try {
+      const { status, body } = await api.updateMilestone(editing.id, { title: editing.title, releaseDate: editing.releaseDate });
+      if (status === 200) {
+        setEditing(null);
+        milestones.reload();
+      } else if (status === 400 && body?.fields) {
+        setEditErrors(body.fields);
+      } else {
+        setErrorMessage('Não foi possível guardar. Tente novamente.');
+      }
+    } catch {
+      setErrorMessage('Não foi possível guardar. Tente novamente.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function remove(m) {
+    setErrorMessage(null);
+    if (!window.confirm(`Apagar a milestone "${m.title}"?`)) return;
+    try {
+      const { status, body } = await api.deleteMilestone(m.id);
+      if (status === 204) {
+        if (editing?.id === m.id) setEditing(null);
+        milestones.reload();
+      } else if (status === 409) {
+        setErrorMessage(body?.message ?? 'Esta milestone tem pedidos associados: retire-os primeiro.');
+      } else {
+        setErrorMessage('Não foi possível apagar a milestone. Tente novamente.');
+      }
+    } catch {
+      setErrorMessage('Não foi possível apagar a milestone. Tente novamente.');
+    }
+  }
+
   // milestoneId null: de volta para "Sem milestone". O cartão vem do arrastar (featureId) ou da escolha por clique.
   async function moveTo(milestoneId, featureId = selected) {
-    setFailed(false);
+    setErrorMessage(null);
     const current = features.items.find((f) => f.id === featureId);
     if (!current || (current.milestoneId ?? null) === milestoneId) return;
     try {
@@ -68,10 +116,10 @@ export default function Milestones({ api }) {
         milestones.reload(); // US8 CA2: a funcionalidade fica agrupada e o progresso atualiza
         features.reload();
       } else {
-        setFailed(true);
+        setErrorMessage('Não foi possível guardar. Tente novamente.');
       }
     } catch {
-      setFailed(true);
+      setErrorMessage('Não foi possível guardar. Tente novamente.');
     }
   }
 
@@ -175,9 +223,9 @@ export default function Milestones({ api }) {
         </form>
       )}
 
-      {failed && (
+      {errorMessage && (
         <p className="error" role="alert">
-          Não foi possível guardar. Tente novamente.
+          {errorMessage}
         </p>
       )}
 
@@ -211,6 +259,59 @@ export default function Milestones({ api }) {
                   {shortDate(m.releaseDate)} · {points(sumPoints(inside))}
                 </span>
               </div>
+              {editing?.id === m.id ? (
+                <form noValidate className="inline-form" aria-label={`Editar ${m.title}`} onSubmit={saveEdit}>
+                  <div className="field">
+                    <label htmlFor={`edit-milestone-title-${m.id}`}>Título</label>
+                    <input
+                      id={`edit-milestone-title-${m.id}`}
+                      value={editing.title}
+                      maxLength={100}
+                      aria-invalid={Boolean(editErrors.title)}
+                      onChange={(e) => setEditing((cur) => ({ ...cur, title: e.target.value }))}
+                    />
+                    {editErrors.title && (
+                      <p className="error" role="alert">
+                        {fieldMessage('title', editErrors.title)}
+                      </p>
+                    )}
+                  </div>
+                  <div className="field">
+                    <label htmlFor={`edit-milestone-date-${m.id}`}>Data de release</label>
+                    <input
+                      id={`edit-milestone-date-${m.id}`}
+                      type="date"
+                      min="2020-01-01"
+                      max="2100-12-31"
+                      value={editing.releaseDate}
+                      aria-invalid={Boolean(editErrors.releaseDate)}
+                      onChange={(e) => setEditing((cur) => ({ ...cur, releaseDate: e.target.value }))}
+                    />
+                    {editErrors.releaseDate && (
+                      <p className="error" role="alert">
+                        {fieldMessage('releaseDate', editErrors.releaseDate)}
+                      </p>
+                    )}
+                  </div>
+                  <div className="row">
+                    <button type="submit" className="small primary" disabled={saving}>
+                      Guardar
+                    </button>
+                    <button type="button" className="small" onClick={() => setEditing(null)}>
+                      Cancelar
+                    </button>
+                  </div>
+                </form>
+              ) : (
+                <div className="row" style={{ marginBottom: 8 }}>
+                  <button type="button" className="small" aria-label={`Editar ${m.title}`} onClick={() => startEdit(m)}>
+                    Editar
+                  </button>
+                  <button type="button" className="small" aria-label={`Apagar ${m.title}`} onClick={() => remove(m)}>
+                    Apagar
+                  </button>
+                </div>
+              )}
               <progress value={m.progress} max="100" aria-label={`Progresso de ${m.title}`} />
               {inside.length === 0 ? (
                 <p className="empty">Sem funcionalidades</p>

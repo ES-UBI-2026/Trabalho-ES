@@ -57,6 +57,8 @@ export const makeApi = (onUnauthorized) => {
     markNotificationRead: (id) => call('POST', `/api/notifications/${id}/read`),
     listFeatures: () => call('GET', '/api/features'),
     submitFeature: (data, { confirm = false } = {}) => call('POST', `/api/features${confirm ? '?confirm=true' : ''}`, data),
+    editFeature: (id, data, { confirm = false } = {}) => call('PUT', `/api/features/${id}${confirm ? '?confirm=true' : ''}`, data),
+    listVersions: (id) => call('GET', `/api/features/${id}/versions`),
     vote: (id) => call('POST', `/api/features/${id}/votes`),
     // apply false: só sugere a ordem ("Sugerir ordem"); apply true: grava-a ("Aplicar").
     prioritizeBacklog: ({ apply = true } = {}) => call('POST', '/api/backlog/ai-prioritize', { apply }),
@@ -80,6 +82,8 @@ export const makeApi = (onUnauthorized) => {
     getPerson: (id) => call('GET', `/api/users/${id}`),
     listMilestones: () => call('GET', '/api/milestones'),
     createMilestone: (data) => call('POST', '/api/milestones', data),
+    updateMilestone: (id, data) => call('PUT', `/api/milestones/${id}`, data),
+    deleteMilestone: (id) => call('DELETE', `/api/milestones/${id}`),
     assignToMilestone: (milestoneId, featureId) => call('POST', `/api/milestones/${milestoneId}/features`, { featureId }),
     unassignFromMilestone: (milestoneId, featureId) => call('DELETE', `/api/milestones/${milestoneId}/features/${featureId}`),
     listComments: (featureId) => call('GET', `/api/features/${featureId}/comments`),

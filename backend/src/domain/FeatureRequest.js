@@ -8,12 +8,8 @@ export const MAX_DESCRIPTION = 500;
 const validTags = (tags) =>
   Array.isArray(tags) && new Set(tags).size === tags.length && tags.every((t) => Object.values(FeatureTag).includes(t));
 
-// US2 CA1/CA2: título e descrição são obrigatórios; o pedido nasce EM_ANALISE.
-// effort e impact NÃO vêm do cliente: são estimados pela IA (US1) ou ajustados pela PO.
-export function createFeatureRequest(
-  { title, description, category = FeatureCategory.INTERFACE, tags = [], submitterId },
-  now = new Date(),
-) {
+// Validação comum à submissão e à edição de um pedido (título, descrição, categoria e tags).
+function validateFeatureFields({ title, description, category = FeatureCategory.INTERFACE, tags = [] }) {
   const t = typeof title === 'string' ? title.trim() : '';
   const d = typeof description === 'string' ? description.trim() : '';
   const fields = {};
@@ -25,12 +21,20 @@ export function createFeatureRequest(
   if (!validTags(tags)) fields.tags = 'inválidas';
   if (Object.keys(fields).length) throw new ValidationError(fields);
 
+  return { title: t, description: d, category, tags: [...tags] };
+}
+
+// US2 CA1/CA2: título e descrição são obrigatórios; o pedido nasce EM_ANALISE.
+// effort e impact NÃO vêm do cliente: são estimados pela IA (US1) ou ajustados pela PO.
+export function createFeatureRequest(
+  { title, description, category = FeatureCategory.INTERFACE, tags = [], submitterId },
+  now = new Date(),
+) {
+  const validated = validateFeatureFields({ title, description, category, tags });
+
   return {
     id: randomUUID(),
-    title: t,
-    description: d,
-    category,
-    tags,
+    ...validated,
     status: FeatureStatus.EM_ANALISE,
     decisionNote: null, // motivo da rejeição, mostrado ao cliente em "Os meus pedidos" (M11)
     priorityScore: 0,
@@ -49,6 +53,17 @@ export function createFeatureRequest(
     completedAt: null, // preenchido ao passar a CONCLUIDA
     submitterId,
   };
+}
+
+// I-04: editar um pedido valida os campos novos com as mesmas regras da submissão e ignora campos fora do formulário.
+export function editFeatureRequest(feature, changes = {}) {
+  const input = changes ?? {};
+  return validateFeatureFields({
+    title: Object.hasOwn(input, 'title') && input.title !== undefined ? input.title : feature.title,
+    description: Object.hasOwn(input, 'description') && input.description !== undefined ? input.description : feature.description,
+    category: Object.hasOwn(input, 'category') && input.category !== undefined ? input.category : feature.category,
+    tags: Object.hasOwn(input, 'tags') && input.tags !== undefined ? input.tags : (feature.tags ?? []),
+  });
 }
 
 // shortcut: "título igual" = igualdade após normalizar maiúsculas, acentos e espaços; trocar por uma medida de similaridade (ex.: Jaccard) se for preciso apanhar "muito semelhante".

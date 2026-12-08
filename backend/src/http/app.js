@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import express from 'express';
 import jwt from 'jsonwebtoken';
 import { SubmitFeature } from '../usecases/SubmitFeature.js';
+import { EditFeature, ListFeatureVersions } from '../usecases/EditFeature.js';
 import { ListFeatures } from '../usecases/ListFeatures.js';
 import { VoteFeature } from '../usecases/VoteFeature.js';
 import { PrioritizeBacklogAI } from '../usecases/PrioritizeBacklogAI.js';
@@ -29,6 +30,7 @@ import { GetMyProfile } from '../usecases/MyProfile.js';
 import { RequestPasswordReset, ResetPassword } from '../usecases/PasswordReset.js';
 import { InMemoryPasswordResetRepository } from '../infrastructure/InMemoryPasswordResetRepository.js';
 import { CreateMilestone } from '../usecases/CreateMilestone.js';
+import { DeleteMilestone, UpdateMilestone } from '../usecases/ManageMilestones.js';
 import { ListMilestones } from '../usecases/ListMilestones.js';
 import { AssignFeatureToMilestone, UnassignFeatureFromMilestone } from '../usecases/AssignFeatureToMilestone.js';
 import { AddComment } from '../usecases/AddComment.js';
@@ -136,6 +138,8 @@ export function createApp({
   const setEstimate = new SetEstimate(featureRepository);
   const notifier = new Notifier(notificationRepository, userRepository, emailSender);
   const submitFeature = new SubmitFeature(featureRepository, attachmentRepository, notifier); // o cliente recebe a confirmação
+  const editFeature = new EditFeature(featureRepository, notifier);
+  const listFeatureVersions = new ListFeatureVersions(featureRepository, userRepository);
   const reviewFeature = new ReviewFeature(featureRepository, notifier);
   const advanceFeature = new AdvanceFeature(featureRepository, teamRepository, notifier);
   const assignToTeam = new AssignFeatureToTeam({ featureRepository, teamRepository, sprintRepository, estimator, notifier });
@@ -162,6 +166,8 @@ export function createApp({
   const resetPassword = new ResetPassword({ userRepository, resetRepository: passwordResetRepository, hasher: passwordHasher });
   const changeUserRole = new ChangeUserRole({ userRepository, teamRepository, featureRepository });
   const createMilestone = new CreateMilestone(milestoneRepository);
+  const updateMilestone = new UpdateMilestone(milestoneRepository);
+  const deleteMilestone = new DeleteMilestone(milestoneRepository, featureRepository);
   const listMilestones = new ListMilestones(milestoneRepository, featureRepository);
   const assignToMilestone = new AssignFeatureToMilestone(milestoneRepository, featureRepository);
   const unassignFromMilestone = new UnassignFeatureFromMilestone(featureRepository);
@@ -234,6 +240,20 @@ export function createApp({
     res.status(201).json(feature);
   });
 
+  // I-04: editar pedido com histórico de versões (o autor em EM_ANALISE; a PO/Admin exceto CONCLUIDA).
+  app.put('/api/features/:id', auth, requireRole(Role.CUSTOMER, Role.PRODUCT_OWNER), async (req, res) => {
+    const feature = await editFeature.execute(
+      { ...req.body, featureId: uuidParam(req.params.id), userId: req.user.sub, role: req.user.role },
+      { confirmDuplicate: req.query.confirm === 'true' },
+    );
+    res.json(feature);
+  });
+
+  // I-04: histórico de versões anteriores do pedido.
+  app.get('/api/features/:id/versions', auth, async (req, res) => {
+    res.json(await listFeatureVersions.execute({ featureId: uuidParam(req.params.id), userId: req.user.sub, role: req.user.role }));
+  });
+
   // US2 CA4: descarregar o anexo. Só a equipa e quem submeteu o pedido; sai sempre como descarga, nunca é aberto no browser.
   app.get('/api/features/:id/attachment', auth, async (req, res) => {
     const feature = await featureRepository.findById(uuidParam(req.params.id));
@@ -291,6 +311,15 @@ export function createApp({
 
   app.post('/api/milestones', auth, requireRole(Role.PRODUCT_OWNER), async (req, res) => {
     res.status(201).json(await createMilestone.execute(req.body ?? {}));
+  });
+
+  app.put('/api/milestones/:id', auth, requireRole(Role.PRODUCT_OWNER), async (req, res) => {
+    res.json(await updateMilestone.execute({ ...(req.body ?? {}), id: uuidParam(req.params.id) }));
+  });
+
+  app.delete('/api/milestones/:id', auth, requireRole(Role.PRODUCT_OWNER), async (req, res) => {
+    await deleteMilestone.execute({ id: uuidParam(req.params.id) });
+    res.status(204).end();
   });
 
   app.post('/api/milestones/:id/features', auth, requireRole(Role.PRODUCT_OWNER), async (req, res) => {

@@ -115,6 +115,7 @@ function StaffPortal({ api, user, onLogout, unread, onNotificationsChange }) {
           canAdvance={user.role === 'SOFTWARE_DEVELOPER' || user.role === 'ADMIN'}
           canLink={user.role === 'SOFTWARE_DEVELOPER' || user.role === 'PRODUCT_OWNER' || user.role === 'ADMIN'}
           canEstimate={user.role === 'PRODUCT_OWNER' || user.role === 'ADMIN'}
+          canEditFeature={(user.role === 'PRODUCT_OWNER' || user.role === 'ADMIN') && detail.status !== 'CONCLUIDA'}
           onChange={setDetail}
           onOpenProfile={setProfile}
         />
@@ -133,7 +134,7 @@ function StaffPortal({ api, user, onLogout, unread, onNotificationsChange }) {
     return ['PRODUCT_OWNER', 'SCRUM_MASTER', 'ADMIN'].includes(user.role) ? (
       <ProductBacklog api={api} query={query} onQuery={setQuery} onOpen={setDetail} canPrioritize={user.role !== 'SCRUM_MASTER'} />
     ) : (
-      <DeveloperFeatures api={api} query={query} onQuery={setQuery} onOpen={setDetail} />
+      <DeveloperFeatures api={api} user={user} query={query} onQuery={setQuery} onOpen={setDetail} />
     );
   }
 

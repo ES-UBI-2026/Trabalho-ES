@@ -17,4 +17,15 @@ export class InMemoryMilestoneRepository {
     const m = this.#milestones.get(id);
     return m ? { ...m } : null;
   }
+
+  async update(id, { title, releaseDate }) {
+    const m = this.#milestones.get(id);
+    if (!m) return null;
+    Object.assign(m, { title, releaseDate });
+    return { ...m };
+  }
+
+  async remove(id) {
+    this.#milestones.delete(id);
+  }
 }

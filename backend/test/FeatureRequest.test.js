@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createFeatureRequest, MAX_TITLE, MAX_DESCRIPTION } from '../src/domain/FeatureRequest.js';
+import { createFeatureRequest, editFeatureRequest, MAX_TITLE, MAX_DESCRIPTION } from '../src/domain/FeatureRequest.js';
 import { ValidationError } from '../src/domain/errors.js';
 
 const valid = { title: 'Modo Escuro', description: 'Tema escuro', submitterId: 'u1' };
@@ -28,4 +28,26 @@ test('campos que não vêm do formulário são ignorados', () => {
   assert.equal(f.status, 'EM_ANALISE');
   assert.equal(f.impact, null);
   assert.equal(f.effort, null);
+});
+
+test('editFeatureRequest valida com as mesmas regras e ignora campos fora do formulário', () => {
+  const original = createFeatureRequest({ ...valid, category: 'INTERFACE', tags: ['UI'] });
+  const changes = editFeatureRequest(original, {
+    title: '  Modo Noturno  ',
+    description: '  Tema escuro completo  ',
+    category: 'SECURITY',
+    tags: ['UI', 'ACCESSIBILITY'],
+    status: 'CONCLUIDA',
+    impact: 99,
+  });
+  assert.deepEqual(changes, {
+    title: 'Modo Noturno',
+    description: 'Tema escuro completo',
+    category: 'SECURITY',
+    tags: ['UI', 'ACCESSIBILITY'],
+  });
+  assert.throws(() => editFeatureRequest(original, { title: '   ' }), (err) => err instanceof ValidationError && err.fields.title === 'obrigatório');
+  assert.throws(() => editFeatureRequest(original, { description: 'x'.repeat(MAX_DESCRIPTION + 1) }), ValidationError);
+  assert.throws(() => editFeatureRequest(original, { category: 'INEXISTENTE' }), (err) => err.fields.category === 'inválida');
+  assert.throws(() => editFeatureRequest(original, { tags: ['UI', 'UI'] }), (err) => err.fields.tags === 'inválidas');
 });

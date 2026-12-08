@@ -18,6 +18,15 @@ const SECONDARY = [
   { id: 'admin', label: 'Administração', adminOnly: true },
 ];
 
+// Os ecrãs que o perfil pode abrir (também pelo endereço, #/ecrã): os da barra lateral que lhe aparecem e o próprio perfil.
+export function canOpen(page, role) {
+  if (page === 'me') return true;
+  const item = [...MAIN, ...SECONDARY].find((i) => i.id === page);
+  if (!item) return false;
+  if (role === 'ADMIN') return true;
+  return !item.adminOnly && (!item.roles || item.roles.includes(role));
+}
+
 function NavItem({ item, user, page, onNavigate, unread = 0 }) {
   const forbidden = item.roles && !item.roles.includes(user.role) && user.role !== 'ADMIN'; // o Administrador tem acesso a tudo
   if (forbidden) return null; // um item que o perfil não pode abrir não aparece (antes ficava cinzento, como se estivesse avariado)

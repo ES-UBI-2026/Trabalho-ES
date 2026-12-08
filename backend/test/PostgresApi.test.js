@@ -176,3 +176,23 @@ test('no Postgres os dados sobrevivem ao reinício da API', { skip }, async () =
     restarted.close();
   }
 });
+
+test('I-13 no Postgres: uma sessão sem conta (tokens de desenvolvimento) não escreve dados e não dá 500', { skip }, async () => {
+  const id = await submit('Votos sem conta');
+  for (const sub of ['dev-customer', '3b241101-e2bb-4255-8caf-4136c566a962']) {
+    const tk = token(Role.CUSTOMER, sub); // "dev-customer" não é UUID; o outro é um UUID que não é de nenhuma conta
+    const created = await app.call('POST', '/api/features', { tk, body: { title: `${NAME} sem conta`, description: 'Teste' } });
+    assert.equal(created.status, 409, `submeter com sub=${sub}`);
+    assert.equal((await json(created)).error, 'UNKNOWN_USER');
+    const vote = await app.call('POST', `/api/features/${id}/votes`, { tk });
+    assert.equal(vote.status, 409, `votar com sub=${sub}`);
+  }
+  const all = await json(await app.call('GET', '/api/features', { tk: as('sofia') }));
+  assert.equal(all.some((f) => f.title === `${NAME} sem conta`), false);
+  assert.equal(all.find((f) => f.id === id).votes, 0);
+  // Ler continua a funcionar (I-19).
+  assert.equal((await app.call('GET', '/api/features', { tk: token(Role.PRODUCT_OWNER, 'dev-po') })).status, 200);
+  const inbox = await app.call('GET', '/api/notifications', { tk: token(Role.SOFTWARE_DEVELOPER, 'dev-tiago') });
+  assert.equal(inbox.status, 200);
+  assert.deepEqual(await json(inbox), { unread: 0, items: [] });
+});

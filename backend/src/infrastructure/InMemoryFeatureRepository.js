@@ -162,7 +162,8 @@ export class InMemoryFeatureRepository {
     return new Set([...this.#votes].filter(([, users]) => users.has(userId)).map(([id]) => id));
   }
 
+  // Pela ordem do id, como o PostgresFeatureRepository (ORDER BY user_id).
   async listVoterIds(featureId) {
-    return [...(this.#votes.get(featureId) ?? [])];
+    return [...(this.#votes.get(featureId) ?? [])].sort();
   }
 }

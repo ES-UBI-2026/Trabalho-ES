@@ -149,7 +149,7 @@ CREATE TABLE IF NOT EXISTS password_resets (
 );
 
 -- Histórico de versões de cada pedido editado (I-04): guarda o estado anterior antes de aplicar cada edição.
--- edited_by segue o mesmo tipo TEXT dos restantes ids de utilizador no esquema atual.
+-- edited_by é criado como TEXT, como os restantes ids de utilizador; o passo I-13, no fim, passa-o a UUID com chave para users(id).
 CREATE TABLE IF NOT EXISTS feature_versions (
   feature_id UUID NOT NULL REFERENCES features(id) ON DELETE CASCADE,
   version INT NOT NULL,
@@ -161,3 +161,37 @@ CREATE TABLE IF NOT EXISTS feature_versions (
   edited_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   PRIMARY KEY (feature_id, version)
 );
+
+-- I-13: os ids de utilizador passam a UUID com chave estrangeira para users(id), para a base de dados garantir que cada
+-- pedido, voto, membro, comentário, notificação ou edição aponta para uma conta que existe. As tabelas acima criam estas
+-- colunas como TEXT (a tabela users vem depois); este passo converte-as, tanto numa base nova como numa já existente.
+-- Corre em cada arranque: uma coluna que já tem a chave fica como está. Se houver valores que não são contas (por
+-- exemplo, dados de testes antigos), a coluna fica como está e o arranque avisa, em vez de a API não arrancar.
+-- Sem ON DELETE: a aplicação não apaga contas, e a base de dados recusa apagar uma conta que ainda tenha dados.
+CREATE OR REPLACE FUNCTION pg_temp.link_user_column(tbl TEXT, col TEXT) RETURNS VOID AS $$
+DECLARE
+  fk TEXT := tbl || '_' || col || '_users_fk';
+  bad BIGINT;
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_constraint WHERE conname = fk AND conrelid = tbl::regclass) THEN RETURN; END IF;
+  EXECUTE format(
+    'SELECT count(*) FROM %I WHERE %I IS NOT NULL AND (%I::text !~* %L OR %I::text NOT IN (SELECT id::text FROM users))',
+    tbl, col, col, '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$', col
+  ) INTO bad;
+  IF bad > 0 THEN
+    RAISE WARNING 'I-13: % linha(s) de %.% não apontam para uma conta: a coluna fica sem chave estrangeira. Apague esses dados (por exemplo, de testes antigos) e volte a arrancar a API.', bad, tbl, col;
+    RETURN;
+  END IF;
+  EXECUTE format('ALTER TABLE %I ALTER COLUMN %I TYPE UUID USING %I::uuid', tbl, col, col);
+  EXECUTE format('ALTER TABLE %I ADD CONSTRAINT %I FOREIGN KEY (%I) REFERENCES users(id)', tbl, fk, col);
+END;
+$$ LANGUAGE plpgsql;
+
+SELECT pg_temp.link_user_column('features', 'submitter_id');
+SELECT pg_temp.link_user_column('features', 'assignee_id');
+SELECT pg_temp.link_user_column('votes', 'user_id');
+SELECT pg_temp.link_user_column('team_members', 'user_id');
+SELECT pg_temp.link_user_column('comments', 'author_id');
+SELECT pg_temp.link_user_column('priority_adjustments', 'user_id');
+SELECT pg_temp.link_user_column('notifications', 'user_id');
+SELECT pg_temp.link_user_column('feature_versions', 'edited_by');

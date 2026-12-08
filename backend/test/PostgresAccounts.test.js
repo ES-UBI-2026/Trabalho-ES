@@ -11,13 +11,16 @@ import { createFeatureRequest } from '../src/domain/FeatureRequest.js';
 import { createComment } from '../src/domain/Comment.js';
 import { EmailTakenError, InvalidCredentialsError } from '../src/domain/errors.js';
 import * as passwordHasher from '../src/infrastructure/passwordHasher.js';
+import { createTestUsers, deleteTestUsers } from './postgresTestUsers.js';
 
 // Só corre com uma base de dados real: docker compose up -d e
 // TEST_DATABASE_URL=postgres://roadflow_user:roadflow_password@localhost:5432/roadflow_test
 const url = process.env.TEST_DATABASE_URL;
 const skip = url ? false : 'defina TEST_DATABASE_URL (docker compose up -d)';
 // Dono e prefixo próprios: os ficheiros de teste correm em paralelo e a limpeza de um não pode apagar os dados do outro.
-const OWNER = 'it-test-accounts';
+const TAG = 'it-test-accounts';
+let accounts = {}; // contas reais (I-13): o autor dos pedidos e o dos comentários
+let OWNER;
 const EMAIL_PREFIX = 'it-test-accounts';
 
 let pool;
@@ -32,19 +35,23 @@ before(async () => {
   features = new PostgresFeatureRepository(pool);
   comments = new PostgresCommentRepository(pool);
   users = new PostgresUserRepository(pool);
+  await deleteTestUsers(pool, TAG); // restos de uma execução interrompida
+  await pool.query('DELETE FROM users WHERE email LIKE $1', [`${EMAIL_PREFIX}%`]);
+  accounts = await createTestUsers(pool, TAG, ['owner', 'tiago']);
+  OWNER = accounts.owner;
 });
 
 after(async () => {
   if (!pool) return;
-  await pool.query('DELETE FROM features WHERE submitter_id = $1', [OWNER]);
+  await deleteTestUsers(pool, TAG); // os pedidos e os comentários vão com as contas
   await pool.query('DELETE FROM users WHERE email LIKE $1', [`${EMAIL_PREFIX}%`]);
-  await pool.query('DELETE FROM revoked_tokens WHERE jti LIKE $1', [`${OWNER}%`]);
+  await pool.query('DELETE FROM revoked_tokens WHERE jti LIKE $1', [`${TAG}%`]);
   await pool.end();
 });
 
 test('um token anulado fica guardado na base de dados', { skip }, async () => {
   const revoked = new PostgresRevokedTokenRepository(pool);
-  const jti = `${OWNER}-${crypto.randomUUID()}`;
+  const jti = `${TAG}-${crypto.randomUUID()}`;
   assert.equal(await revoked.has(jti), false);
   await revoked.add(jti, new Date(Date.now() + 60_000));
   await revoked.add(jti, new Date(Date.now() + 60_000)); // carregar em Sair duas vezes não falha
@@ -74,7 +81,7 @@ test('rejeitar guarda o motivo e aprovar limpa-o', { skip }, async () => {
 test('o comentário guarda o nome do autor', { skip }, async () => {
   const f = createFeatureRequest({ title: 'Autor no Postgres', description: 'Teste', submitterId: OWNER });
   await features.add(f);
-  await comments.add(createComment({ featureId: f.id, authorId: 'u1', authorName: 'Tiago Silva', text: 'Olá' }));
+  await comments.add(createComment({ featureId: f.id, authorId: accounts.tiago, authorName: 'Tiago Silva', text: 'Olá' }));
 
   assert.equal((await comments.listByFeature(f.id))[0].authorName, 'Tiago Silva');
 });

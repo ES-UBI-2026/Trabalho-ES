@@ -4,11 +4,13 @@ import { createPool, initSchema } from '../src/infrastructure/postgres/db.js';
 import { PostgresTeamRepository } from '../src/infrastructure/postgres/PostgresTeamRepository.js';
 import { PostgresSprintRepository } from '../src/infrastructure/postgres/PostgresSprintRepository.js';
 import { createSprint, createTeam } from '../src/domain/Planning.js';
+import { createTestUsers, deleteTestUsers } from './postgresTestUsers.js';
 
 // Só corre com uma base de dados real (ver PostgresPlanning.test.js).
 const url = process.env.TEST_DATABASE_URL;
 const skip = url ? false : 'defina TEST_DATABASE_URL (docker compose up -d)';
 const NAME = 'it-test-editar';
+let members = {}; // contas reais (I-13): team_members.user_id tem chave estrangeira para users(id)
 let pool;
 let teams;
 let sprints;
@@ -19,20 +21,23 @@ before(async () => {
   await initSchema(pool);
   teams = new PostgresTeamRepository(pool);
   sprints = new PostgresSprintRepository(pool);
+  await deleteTestUsers(pool, NAME); // restos de uma execução interrompida
+  members = await createTestUsers(pool, NAME, ['a', 'b', 'c'], 'SOFTWARE_DEVELOPER');
 });
 after(async () => {
   if (!pool) return;
   await pool.query('DELETE FROM teams WHERE name LIKE $1', [`${NAME}%`]);
   await pool.query('DELETE FROM sprints WHERE name LIKE $1', [`${NAME}%`]);
+  await deleteTestUsers(pool, NAME);
   await pool.end();
 });
 
 test('equipa: editar troca o nome, a capacidade e os membros; apagar remove-a e os membros', { skip }, async () => {
-  const t = createTeam({ name: `${NAME}-equipa`, capacityPoints: 10, memberIds: ['a', 'b'] });
+  const t = createTeam({ name: `${NAME}-equipa`, capacityPoints: 10, memberIds: [members.a, members.b] });
   await teams.add(t);
-  await teams.update({ ...t, name: `${NAME}-equipa-2`, capacityPoints: 15, memberIds: ['b', 'c'] });
+  await teams.update({ ...t, name: `${NAME}-equipa-2`, capacityPoints: 15, memberIds: [members.b, members.c] });
   const read = await teams.findById(t.id);
-  assert.deepEqual([read.name, read.capacityPoints, read.memberIds], [`${NAME}-equipa-2`, 15, ['b', 'c']]);
+  assert.deepEqual([read.name, read.capacityPoints, read.memberIds], [`${NAME}-equipa-2`, 15, [members.b, members.c].sort()]);
 
   await teams.remove(t.id);
   assert.equal(await teams.findById(t.id), null);

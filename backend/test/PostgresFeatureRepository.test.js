@@ -3,12 +3,15 @@ import assert from 'node:assert/strict';
 import { createPool, initSchema } from '../src/infrastructure/postgres/db.js';
 import { PostgresFeatureRepository } from '../src/infrastructure/postgres/PostgresFeatureRepository.js';
 import { createFeatureRequest } from '../src/domain/FeatureRequest.js';
+import { createTestUsers, deleteTestUsers } from './postgresTestUsers.js';
 
 // Só corre com uma base de dados real: docker compose up -d e
 // TEST_DATABASE_URL=postgres://roadflow_user:roadflow_password@localhost:5432/roadflow_test
 const url = process.env.TEST_DATABASE_URL;
 const skip = url ? false : 'defina TEST_DATABASE_URL (docker compose up -d)';
-const OWNER = 'it-test';
+const TAG = 'it-test-feature-repo';
+let users = {}; // contas reais (I-13): o autor dos pedidos, quem vota e a PO
+let OWNER;
 
 let pool;
 let repo;
@@ -18,12 +21,15 @@ before(async () => {
   if (!url) return;
   pool = createPool(url);
   await initSchema(pool);
+  await deleteTestUsers(pool, TAG); // restos de uma execução interrompida
+  users = await createTestUsers(pool, TAG, ['owner', 'ana', 'rui', 'sofia']);
+  OWNER = users.owner;
   repo = new PostgresFeatureRepository(pool);
 });
 
 after(async () => {
   if (!pool) return;
-  await pool.query('DELETE FROM features WHERE submitter_id = $1', [OWNER]);
+  await deleteTestUsers(pool, TAG); // os pedidos dele vão com ele
   await pool.end();
 });
 
@@ -49,16 +55,16 @@ test('votos: um por utilizador, contagem e remoção', { skip }, async () => {
   const f = newFeature('Votos no Postgres');
   await repo.add(f);
 
-  await repo.addVote(f.id, 'ana');
-  await repo.addVote(f.id, 'ana'); // duplicado: ignorado
-  await repo.addVote(f.id, 'rui');
+  await repo.addVote(f.id, users.ana);
+  await repo.addVote(f.id, users.ana); // duplicado: ignorado
+  await repo.addVote(f.id, users.rui);
   assert.equal(await repo.countVotes(f.id), 2);
-  assert.equal(await repo.hasVoted(f.id, 'ana'), true);
+  assert.equal(await repo.hasVoted(f.id, users.ana), true);
   assert.equal((await repo.countVotesByFeature()).get(f.id), 2);
-  assert.ok((await repo.votedFeatureIds('ana')).has(f.id));
+  assert.ok((await repo.votedFeatureIds(users.ana)).has(f.id));
 
-  await repo.removeVote(f.id, 'ana');
-  assert.equal(await repo.hasVoted(f.id, 'ana'), false);
+  await repo.removeVote(f.id, users.ana);
+  assert.equal(await repo.hasVoted(f.id, users.ana), false);
   assert.equal(await repo.countVotes(f.id), 1);
 });
 
@@ -94,16 +100,16 @@ test('o ajuste manual guarda a prioridade, marca-a como manual e regista o ajust
   await repo.add(f);
   assert.equal((await repo.findById(f.id)).manualPriority, false);
 
-  await repo.setManualPriority(f.id, 88, 'sofia');
+  await repo.setManualPriority(f.id, 88, users.sofia);
   const stored = await repo.findById(f.id);
   assert.equal(stored.priorityScore, 88);
   assert.equal(stored.manualPriority, true);
 
-  await repo.setManualPriority(f.id, 30, 'sofia');
+  await repo.setManualPriority(f.id, 30, users.sofia);
   const log = await repo.listPriorityAdjustments(f.id);
   assert.deepEqual(log.map(({ userId, previousScore, newScore }) => ({ userId, previousScore, newScore })), [
-    { userId: 'sofia', previousScore: 0, newScore: 88 },
-    { userId: 'sofia', previousScore: 88, newScore: 30 },
+    { userId: users.sofia, previousScore: 0, newScore: 88 },
+    { userId: users.sofia, previousScore: 88, newScore: 30 },
   ]);
 });
 

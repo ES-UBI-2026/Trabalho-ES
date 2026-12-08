@@ -4,12 +4,15 @@ import { createPool, initSchema } from '../src/infrastructure/postgres/db.js';
 import { PostgresFeatureRepository } from '../src/infrastructure/postgres/PostgresFeatureRepository.js';
 import { PostgresAttachmentRepository } from '../src/infrastructure/postgres/PostgresAttachmentRepository.js';
 import { createFeatureRequest } from '../src/domain/FeatureRequest.js';
+import { createTestUsers, deleteTestUsers } from './postgresTestUsers.js';
 import { createAttachment } from '../src/domain/Attachment.js';
 
 // Só corre com uma base de dados real (ver PostgresPlanning.test.js).
 const url = process.env.TEST_DATABASE_URL;
 const skip = url ? false : 'defina TEST_DATABASE_URL (docker compose up -d)';
-const OWNER = 'it-test-attachment';
+const TAG = 'it-test-attachment';
+let users = {}; // contas reais (I-13): os ids de utilizador têm chave estrangeira para users(id)
+let OWNER;
 
 let pool;
 let features;
@@ -19,13 +22,16 @@ before(async () => {
   if (!url) return;
   pool = createPool(url);
   await initSchema(pool);
+  await deleteTestUsers(pool, TAG); // restos de uma execução interrompida
+  users = await createTestUsers(pool, TAG, ['owner']);
+  OWNER = users.owner;
   features = new PostgresFeatureRepository(pool);
   attachments = new PostgresAttachmentRepository(pool);
 });
 
 after(async () => {
   if (!pool) return;
-  await pool.query('DELETE FROM features WHERE submitter_id = $1', [OWNER]); // o anexo sai em cascata
+  await deleteTestUsers(pool, TAG); // os pedidos (e o que depende deles) vão com as contas
   await pool.end();
 });
 

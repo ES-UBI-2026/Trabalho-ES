@@ -1,3 +1,5 @@
+import { isUuid } from '../../domain/ids.js';
+
 const toFeature = (r) => ({
   id: r.id,
   title: r.title,
@@ -220,7 +222,9 @@ export class PostgresFeatureRepository {
     await this.pool.query('UPDATE features SET milestone_id = $2 WHERE id = $1', [featureId, milestoneId]);
   }
 
+  // user_id é UUID (I-13): um id que não é UUID (tokens de desenvolvimento, "dev-po") não tem votos, e não se pergunta à base.
   async hasVoted(featureId, userId) {
+    if (!isUuid(userId)) return false;
     const { rowCount } = await this.pool.query('SELECT 1 FROM votes WHERE feature_id = $1 AND user_id = $2', [featureId, userId]);
     return rowCount > 0;
   }
@@ -244,6 +248,7 @@ export class PostgresFeatureRepository {
   }
 
   async votedFeatureIds(userId) {
+    if (!isUuid(userId)) return new Set();
     const { rows } = await this.pool.query('SELECT feature_id FROM votes WHERE user_id = $1', [userId]);
     return new Set(rows.map((r) => r.feature_id));
   }

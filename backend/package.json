@@ -8,10 +8,10 @@
   "scripts": {
     "start": "node src/server.js",
     "dev": "node --env-file=.env --watch src/server.js",
-    "test": "node --test",
-    "test:db": "node --env-file=.env --test",
-    "test:coverage": "node --test --experimental-test-coverage --test-coverage-exclude=\"test/**\"",
-    "test:db:coverage": "node --env-file=.env --test --experimental-test-coverage --test-coverage-exclude=\"test/**\"",
+    "test": "node --test --test-concurrency=1",
+    "test:db": "node --env-file=.env --test --test-concurrency=1",
+    "test:coverage": "node --test --test-concurrency=1 --experimental-test-coverage --test-coverage-exclude=\"test/**\"",
+    "test:db:coverage": "node --env-file=.env --test --test-concurrency=1 --experimental-test-coverage --test-coverage-exclude=\"test/**\"",
     "lint": "eslint ."
   },
   "dependencies": {

@@ -4,7 +4,7 @@
 
 Feature Request & Product Roadmap Management System (Engenharia de Software 2026/27, UBI).
 
-**CI:** cada push para o `main` e cada pull request corre no GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)): no backend, `npm run lint` e `npm test` com um PostgreSQL 16 (os testes de base de dados também correm); no frontend, `npm run lint`, `npm test` e `npm run build`.
+**CI:** cada push para o `main` e cada pull request corre no GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)): no backend, `npm run lint` e os testes com um PostgreSQL 16 (os testes de base de dados também correm), com a cobertura do código no fim do registo; no frontend, `npm run lint`, `npm test` e `npm run build`.
 
 ## Estado (Sprint 5)
 
@@ -31,7 +31,7 @@ Começar um pedido é a Product Owner atribuí-lo a uma equipa (passa a "Em dese
 
 **Perfis** (quem cria uma conta fica sempre Cliente; as contas dos outros perfis são as de demonstração): o Cliente submete, vota e vê os seus pedidos, no telemóvel (barra inferior) ou no computador (secções em cima); a Product Owner vê o backlog, sugere e aplica a ordem, fixa prioridades, aprova ou rejeita, gere as milestones e planeia o sprint (equipas e atribuição); o Developer vê o backlog (com o filtro "Os meus") e o Roadmap, comenta, liga as dependências e conclui os pedidos que lhe foram atribuídos; o Scrum Master vê o backlog, aprova ou rejeita, comenta e consulta o Dashboard (a Product Owner também comenta); o Administrador pode tudo e atribui os perfis. Todos os perfis da equipa têm Roadmap e Notificações.
 
-**Testes** (a 8/12/2026): backend com 344 testes, 297 sem base de dados e mais 47 que só correm com o PostgreSQL (`TEST_DATABASE_URL`; no CI correm todos); frontend com 193. `npm run lint` passa nas duas pastas. A interface foi percorrida no browser com os quatro perfis e dados de exemplo.
+**Testes** (a 8/12/2026): backend com 345 testes, 297 sem base de dados e mais 48 que só correm com o PostgreSQL (`TEST_DATABASE_URL`; no CI correm todos); frontend com 193. `npm run lint` passa nas duas pastas. Com a base de dados, os testes do backend cobrem 99,5% das linhas de `src/`. A interface foi percorrida no browser com os quatro perfis e dados de exemplo.
 
 ## Estrutura
 
@@ -90,7 +90,7 @@ Depois descomenta `DATABASE_URL` no `backend/.env`. Os testes de PostgreSQL usam
 $env:TEST_DATABASE_URL="postgres://roadflow_user:roadflow_password@localhost:5432/roadflow_test"; npm test
 ```
 
-Ou, com o `TEST_DATABASE_URL` já no `backend/.env`: `npm run test:db` (nenhum teste fica saltado).
+Ou, com o `TEST_DATABASE_URL` já no `backend/.env`: `npm run test:db` (nenhum teste fica saltado). Para ver também que linhas do código os testes percorrem: `npm run test:db:coverage` (ou `npm run test:coverage`, sem base de dados; precisam de Node 22.5 ou mais recente).
 
 **Chaves estrangeiras (I-13):** os ids de utilizador (autor do pedido, developer atribuído, votos, membros das equipas, comentários, ajustes de prioridade, notificações e autor de cada versão) são UUID com chave estrangeira para `users(id)`: a base de dados recusa dados de uma conta que não existe. O passo está no fim do `schema.sql` e corre em cada arranque, numa base nova ou numa que já tinha dados. Se uma coluna tiver valores que não são contas (por exemplo, restos de testes antigos), fica como estava e a API avisa na consola ao arrancar (`PostgreSQL: I-13: ...`); depois de apagar esses dados, o arranque seguinte converte-a.
 

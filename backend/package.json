@@ -10,6 +10,8 @@
     "dev": "node --env-file=.env --watch src/server.js",
     "test": "node --test",
     "test:db": "node --env-file=.env --test",
+    "test:coverage": "node --test --experimental-test-coverage --test-coverage-exclude=\"test/**\"",
+    "test:db:coverage": "node --env-file=.env --test --experimental-test-coverage --test-coverage-exclude=\"test/**\"",
     "lint": "eslint ."
   },
   "dependencies": {

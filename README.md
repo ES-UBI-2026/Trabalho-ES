@@ -31,7 +31,7 @@ Começar um pedido é a Product Owner atribuí-lo a uma equipa (passa a "Em dese
 
 **Perfis** (quem cria uma conta fica sempre Cliente; as contas dos outros perfis são as de demonstração): o Cliente submete, vota e vê os seus pedidos, no telemóvel (barra inferior) ou no computador (secções em cima); a Product Owner vê o backlog, sugere e aplica a ordem, fixa prioridades, aprova ou rejeita, gere as milestones e planeia o sprint (equipas e atribuição); o Developer vê o backlog (com o filtro "Os meus") e o Roadmap, comenta, liga as dependências e conclui os pedidos que lhe foram atribuídos; o Scrum Master vê o backlog, aprova ou rejeita, comenta e consulta o Dashboard (a Product Owner também comenta); o Administrador pode tudo e atribui os perfis. Todos os perfis da equipa têm Roadmap e Notificações.
 
-**Testes** (a 8/12/2026): backend com 345 testes, 297 sem base de dados e mais 48 que só correm com o PostgreSQL (`TEST_DATABASE_URL`; no CI correm todos); frontend com 193. `npm run lint` passa nas duas pastas. Com a base de dados, os testes do backend cobrem 99,5% das linhas de `src/`. A interface foi percorrida no browser com os quatro perfis e dados de exemplo.
+**Testes** (a 8/12/2026): backend com 347 testes, 299 sem base de dados e mais 48 que só correm com o PostgreSQL (`TEST_DATABASE_URL`; no CI correm todos); frontend com 195. `npm run lint` passa nas duas pastas. Com a base de dados, os testes do backend cobrem 99,5% das linhas de `src/`. A interface foi percorrida no browser com os quatro perfis e dados de exemplo.
 
 ## Estrutura
 
@@ -104,6 +104,7 @@ Ou, com o `TEST_DATABASE_URL` já no `backend/.env`: `npm run test:db` (nenhum t
 - **`JWT_SECRET`:** sem ele a API gera um aleatório em cada arranque; valores de exemplo ou com menos de 32 caracteres são recusados, e em produção é obrigatório.
 - **API só local:** escuta em `127.0.0.1` (`HOST`). Com `HOST` fora desta máquina (ou `NODE_ENV=production`) a API recusa arrancar se `SEED_DEMO_USERS` ou `ENABLE_DEV_TOKENS` estiverem ligados, porque as contas de demonstração incluem um Administrador com a palavra-passe pública do `.env.example` (`src/startupChecks.js`).
 - **IA simulada:** `HeuristicEstimator` dá impacto e esforço fixos por categoria; a fórmula de prioridade é real. Trocar por uma chamada à LLM API.
+- **User stories:** "Gerar com IA" no detalhe do pedido sugere a história e os critérios a partir de um modelo de texto (`TemplateStoryGenerator`), não de uma LLM; só se grava depois de a pessoa rever.
 - **Títulos duplicados:** comparação por igualdade (sem maiúsculas, acentos e espaços extra).
 - **Milestones:** arrastam-se as funcionalidades entre colunas (ou escolhe-se a funcionalidade e depois a milestone). A Product Owner edita o título e a data; só se apaga uma milestone sem funcionalidades.
 - **Produção:** `NODE_ENV=production` (cookie `Secure`, HSTS), `TRUST_PROXY=1` se há um proxy com HTTPS à frente (para o IP certo nos limites) e `FRONTEND_DIST=../frontend/dist` para a API servir a interface compilada (`npm run build` no frontend) no mesmo endereço. O limite de entradas é também por IP (60 em 15 minutos), além do de IP e email.

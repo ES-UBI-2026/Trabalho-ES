@@ -320,6 +320,14 @@ Corresponde ao UC10. O enunciado pede que os pedidos se possam editar e que as v
 
 ---
 
+## R4 — Geração de user stories (enunciado)
+
+*(implementado; a sugestão usa um modelo de texto por categoria e tags, não uma LLM)*
+
+- **CA1:** considerando que a Product Owner ou o Developer está no detalhe de um pedido, se carregar em "Gerar com IA", então os campos da história e dos critérios ficam preenchidos com uma sugestão
+- **CA2:** a sugestão só é gravada se a pessoa carregar em "Guardar" (pode editá-la antes)
+- **CA3:** um Cliente não pode pedir sugestões (403)
+
 ## Resumo do estado
 
 | História | Implementados | Por fazer |
@@ -334,6 +342,7 @@ Corresponde ao UC10. O enunciado pede que os pedidos se possam editar e que as v
 | US8 | CA1, CA2 (com arrastar e largar), CA3 | — |
 | R1 | CA1, CA2, CA3 | — |
 | R3 | CA1, CA2, CA3, CA4, CA5 | — |
+| R4 | CA1, CA2, CA3 | — |
 | R2 | CA1, CA2, CA3, CA4, recuperar a palavra-passe, limitar tentativas, perfis atribuídos pelo Administrador | — |
 
 Atalhos conscientes (não são critérios por cumprir): a IA é uma estimativa fixa por categoria, sem LLM API, e não calcula na submissão (nota da US1); o PDF das métricas é só texto.

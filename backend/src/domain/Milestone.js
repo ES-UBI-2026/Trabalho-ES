@@ -7,7 +7,7 @@ export const MIN_YEAR = 2020;
 export const MAX_YEAR = 2100;
 export const DATE_ERROR = `inválida (use AAAA-MM-DD, entre ${MIN_YEAR} e ${MAX_YEAR})`;
 
-// Data real no formato AAAA-MM-DD, com o ano entre 2000 e 2100 (recusa 2026-02-30 e também 0002-03-12).
+// Data real no formato AAAA-MM-DD, com o ano entre 2020 e 2100 (recusa 2026-02-30 e também 0002-03-12).
 export function isRealDate(value) {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
   const year = Number(value.slice(0, 4));

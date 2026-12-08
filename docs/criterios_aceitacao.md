@@ -1,4 +1,4 @@
-# Critérios de aceitação (versão revista, Sprint 4)
+# Critérios de aceitação (versão revista, Sprint 5)
 
 Formato: *Considerando / Se / Então*, como na versão do Sprint 2. O texto mantém-se, exceto nas alterações da tabela seguinte. Cada critério tem o **estado no código**; os implementados têm um teste (ver `backend/test` e `frontend/src/*.test.jsx`).
 
@@ -18,6 +18,14 @@ Formato: *Considerando / Se / Então*, como na versão do Sprint 2. O texto mant
 | 10 | **US5 CA3: os rejeitados saem da lista pública** | O ecrã M5 só mostra pedidos Aprovados e Em análise. |
 | 11 | **R1 CA2: motivo opcional ao rejeitar**, visível em "Os meus pedidos" | Ecrã M11 ("Fora do âmbito desta versão"). |
 | 12 | **R2 (novo): conta e sessão** (Criar conta, Entrar, Sair) | Ecrãs de entrada do protótipo; substituem os tokens de desenvolvimento. |
+| 13 | **R1: o Scrum Master também aprova e rejeita** (Sprint 5) | Decisão da equipa: é o que o código faz (`requireRole(Role.PRODUCT_OWNER, Role.SCRUM_MASTER)`) e o que o README já dizia. |
+| 14 | **US5 CA4 (novo): ninguém vota no próprio pedido** | Regra do código (`VoteFeature.js`), que não estava escrita. |
+| 15 | **US6 CA4 (novo): pedidos submetidos, aprovados vs rejeitados, features por release e progresso do roadmap** | As 7 métricas do enunciado. |
+| 16 | **US8 CA2: arrastar e largar; milestone também para pedidos em desenvolvimento ou concluídos** | Já se arrasta no ecrã M8; a associação já não exige o estado Aprovado. |
+| 17 | **Notificações:** confirmação ao submeter e aviso da decisão ao cliente; email real com SMTP | O Notification Service usa o `SmtpEmailSender` (ou o `LogEmailSender`, sem SMTP). |
+| 18 | **R2: o Administrador atribui os perfis** (UC9) | Perfil `ADMIN` e área "Administração". |
+| 19 | **R3 (novo): editar pedidos com histórico de versões** (UC10) | O enunciado pede a edição e o versionamento dos pedidos. |
+| 20 | **US8 CA3 (novo): editar e apagar uma milestone** | Já não era preciso criar outra milestone para corrigir um erro. |
 
 ---
 
@@ -46,7 +54,7 @@ Formato: *Considerando / Se / Então*, como na versão do Sprint 2. O texto mant
 - Então o sistema grava a nova prioridade definida
 - E regista o ajuste manual para fornecer feedback ao modelo de IA
 
-> **Nota (duas fases):** o impacto e o esforço são calculados quando a PO carrega no botão (CA1). O cálculo automático logo na submissão, que o diagrama de atividades mostra, **ainda não existe**. Hoje a estimativa é fixa por categoria; a ligação à LLM API está por fazer.
+> **Nota (duas fases):** o impacto e o esforço são calculados quando a PO carrega no botão (CA1); um pedido acabado de submeter fica com pontuação 0 até lá. O cálculo automático logo na submissão, que o diagrama de atividades mostra, ficou como atalho consciente. A estimativa é fixa por categoria (`HeuristicEstimator`) e a PO pode corrigir o impacto e o esforço; a ligação à LLM API é um atalho consciente (ver `arquitetura.md`, secção 7).
 
 ## US2 — Submissão de funcionalidade (C2)
 
@@ -59,6 +67,7 @@ Formato: *Considerando / Se / Então*, como na versão do Sprint 2. O texto mant
 - Se clicar no botão de submeter
 - Então o pedido é registado no sistema com o estado **"Em análise"**, a categoria e as tags
 - E é apresentada uma mensagem de sucesso ao utilizador
+- E o cliente recebe uma notificação de confirmação (ecrã "Avisos" e email)
 
 **CA2 — Dados obrigatórios em falta** *(implementado)*
 - Considerando que o Customer tem uma sessão ativa
@@ -99,7 +108,7 @@ Formato: *Considerando / Se / Então*, como na versão do Sprint 2. O texto mant
 - Então o sistema impede a atribuição
 - E exibe uma mensagem de aviso sobre a sobrecarga da equipa
 
-**CA3 — Notificação de atribuição** *(implementado; o email é simulado e escreve na consola)*
+**CA3 — Notificação de atribuição** *(implementado; o email vai pelo SMTP configurado, ou escreve-se na consola da API quando não há SMTP)*
 - Considerando que a atribuição de uma funcionalidade foi guardada com sucesso no Sprint Backlog
 - Se a tarefa for associada a um Software Developer
 - Então o sistema aciona o **Serviço de Notificações** e envia automaticamente uma notificação por email ao developer correspondente
@@ -144,6 +153,12 @@ Formato: *Considerando / Se / Então*, como na versão do Sprint 2. O texto mant
 - Se tentar votar nela (por exemplo, com um pedido feito diretamente à API)
 - Então o sistema recusa o voto (a API responde 409) e o contador não muda
 - E a funcionalidade já não aparece na lista pública de pedidos
+
+**CA4 — Não se vota no próprio pedido** *(novo, implementado)*
+- Considerando que o Customer tem uma sessão ativa
+- E a funcionalidade foi submetida por ele
+- Se tentar votar nela
+- Então o sistema recusa o voto (a API responde 409) e o contador não muda
 
 ## US6 — Consulta de métricas (C6) *(CA1, CA2, CA3 e CA4 implementados)*
 
@@ -201,35 +216,77 @@ Formato: *Considerando / Se / Então*, como na versão do Sprint 2. O texto mant
 - Se guardar a Milestone
 - Então a Milestone é apresentada graficamente no Roadmap da aplicação
 
-**CA2 — Adição de funcionalidade à Milestone** *(implementado, com lista de escolha em vez de arrastar)*
+**CA2 — Adição de funcionalidade à Milestone** *(implementado: arrasta-se a funcionalidade, ou escolhe-se a funcionalidade e depois a milestone)*
 - Considerando que a Product Owner tem uma sessão ativa
 - E existe pelo menos uma Milestone ativa no Roadmap
 - Se arrastar uma funcionalidade aprovada para cima da área da Milestone
 - Então a funcionalidade fica imediatamente agrupada a essa release
 - E a Milestone atualiza a barra de progresso em conformidade
+- *Também se associam funcionalidades Em desenvolvimento ou Concluídas; as Em análise e as Rejeitadas não.*
 
-## R1 — Decisão da Product Owner (novo, transversal)
+**CA3 — Editar e apagar uma Milestone** *(novo, implementado)*
+- Considerando que a Product Owner tem uma sessão ativa
+- Se alterar o título ou a data de release de uma Milestone e guardar
+- Então a Milestone fica com os dados novos, validados como ao criar
+- E, se apagar uma Milestone sem funcionalidades, ela deixa de aparecer no Roadmap
+- *Uma Milestone com funcionalidades não se apaga: o sistema recusa (409) e pede para as retirar primeiro.*
+
+## R1 — Decisão sobre o pedido: Product Owner ou Scrum Master (novo, transversal)
 
 Não tem história própria: faz parte do fluxo "Classificar Estado" do diagrama de atividades. É o que torna possível o "estado Aprovado" da US3 e da US8.
 
 **CA1 — Aprovar** *(implementado)*
-- Considerando que a Product Owner tem uma sessão ativa
+- Considerando que a Product Owner ou o Scrum Master tem uma sessão ativa
 - E um pedido está "Em análise"
 - Se clicar em "Aprovar"
 - Então o estado do pedido passa a "Aprovado"
+- E o cliente que o submeteu recebe uma notificação
 
 **CA2 — Rejeitar** *(implementado)*
-- Considerando que a Product Owner tem uma sessão ativa
+- Considerando que a Product Owner ou o Scrum Master tem uma sessão ativa
 - E um pedido está "Em análise"
 - Se clicar em "Rejeitar" e confirmar
 - Então o estado do pedido passa a "Rejeitado" e deixa de aceitar votos (US5 CA3)
-- E a PO pode indicar o motivo (opcional, até 200 caracteres), que o cliente vê em "Os meus pedidos"
+- E pode indicar o motivo (opcional, até 200 caracteres), que o cliente vê em "Os meus pedidos" e na notificação que recebe
 
 **CA3 — Só se decide uma vez** *(implementado)*
 - Considerando que um pedido já foi aprovado ou rejeitado
-- Se a Product Owner tentar decidi-lo outra vez
+- Se a Product Owner ou o Scrum Master tentarem decidi-lo outra vez
 - Então o sistema recusa (a API responde 409) e o estado não muda
-- *Só a Product Owner decide; qualquer outro perfil recebe 403.*
+- *Só a Product Owner e o Scrum Master decidem (e o Administrador, que pode tudo); o Customer e o developer recebem 403.*
+
+---
+
+## R3 — Edição de pedidos com versões (novo, transversal)
+
+Corresponde ao UC10. O enunciado pede que os pedidos se possam editar e que as versões anteriores fiquem guardadas.
+
+**CA1 — O autor edita enquanto está em análise** *(implementado)*
+- Considerando que o Customer tem uma sessão ativa
+- E submeteu um pedido que está "Em análise"
+- Se carregar em "Editar", alterar o título, a descrição, a categoria ou as tags e guardar
+- Então o pedido fica com os dados novos
+- *Num pedido de outra pessoa recebe 403; num pedido que já saiu de "Em análise", 409.*
+
+**CA2 — A Product Owner edita em qualquer estado, menos concluído** *(implementado)*
+- Considerando que a Product Owner tem uma sessão ativa
+- Se editar um pedido que não está "Concluída"
+- Então o pedido fica com os dados novos
+- *Num pedido concluído o sistema recusa (409).*
+
+**CA3 — A versão anterior fica guardada** *(implementado)*
+- Considerando que um pedido foi editado
+- Se alguém abrir o detalhe do pedido
+- Então vê o "Histórico de versões", com o título, a descrição, a categoria e as tags de cada versão anterior, quem editou e quando
+
+**CA4 — Validação e duplicados** *(implementado)*
+- Considerando que o utilizador edita um pedido
+- Se deixar o título ou a descrição vazios, ou exceder os limites, o sistema não grava e mostra o erro (como na US2 CA2)
+- Se o título novo for igual ao de outro pedido, o sistema avisa e deixa cancelar ou avançar (como na US2 CA3)
+
+**CA5 — Aviso aos interessados** *(implementado)*
+- Considerando que um pedido foi editado
+- Então quem votou nele e quem o submeteu (menos quem editou) recebem uma notificação
 
 ---
 
@@ -259,7 +316,7 @@ Não tem história própria: faz parte do fluxo "Classificar Estado" do diagrama
 - Se clicar em "Sair", ou se o servidor recusar o token (expira ao fim de 8 horas)
 - Então a sessão é apagada e volta ao ecrã "Entrar"
 
-> A palavra-passe recupera-se por email: uma ligação de uso único, válida uma hora, e a resposta é igual exista a conta ou não. Há limite de tentativas de entrada e de pedidos de recuperação. O protótipo deixa escolher o perfil, mas isso deixava qualquer pessoa ser Product Owner: a conta nova é sempre de Cliente e os outros perfis são atribuídos pela equipa.
+> A palavra-passe recupera-se por email: uma ligação de uso único, válida uma hora, e a resposta é igual exista a conta ou não. Há limite de tentativas de entrada e de pedidos de recuperação. O protótipo deixa escolher o perfil, mas isso deixava qualquer pessoa ser Product Owner: a conta nova é sempre de Cliente e os outros perfis são atribuídos pelo Administrador (UC9).
 
 ---
 
@@ -267,13 +324,16 @@ Não tem história própria: faz parte do fluxo "Classificar Estado" do diagrama
 
 | História | Implementados | Por fazer |
 |---|---|---|
-| US1 | CA1, CA2 | CA3 |
+| US1 | CA1, CA2, CA3 | — |
 | US2 | CA1, CA2, CA3, CA4 | — |
-| US3 | — | CA1, CA2, CA3 |
-| US4 | — | CA1, CA2 |
-| US5 | CA1, CA2, CA3 | — |
+| US3 | CA1, CA2, CA3 | — |
+| US4 | CA1, CA2 | — |
+| US5 | CA1, CA2, CA3, CA4 | — |
 | US6 | CA1, CA2, CA3, CA4 | — |
-| US7 | CA1 | CA2 |
-| US8 | CA1, CA2 | arrastar e largar |
+| US7 | CA1, CA2 | — |
+| US8 | CA1, CA2 (com arrastar e largar), CA3 | — |
 | R1 | CA1, CA2, CA3 | — |
-| R2 | CA1, CA2, CA3, CA4, recuperar a palavra-passe, limitar tentativas | — |
+| R3 | CA1, CA2, CA3, CA4, CA5 | — |
+| R2 | CA1, CA2, CA3, CA4, recuperar a palavra-passe, limitar tentativas, perfis atribuídos pelo Administrador | — |
+
+Atalhos conscientes (não são critérios por cumprir): a IA é uma estimativa fixa por categoria, sem LLM API, e não calcula na submissão (nota da US1); o PDF das métricas é só texto.

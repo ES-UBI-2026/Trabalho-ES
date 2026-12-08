@@ -14,11 +14,12 @@ Os três diagramas de sequência estão em PlantUML, com o PNG ao lado, na pasta
 
 - **Camadas:** React → API (JWT e perfis) → caso de uso → repositório (PostgreSQL ou memória). O caso de uso só conhece os métodos do repositório (`add`, `list`, `findById`…), que são os mesmos no `PostgresFeatureRepository` e no `InMemoryFeatureRepository` (usado quando não há `DATABASE_URL`). Como o JavaScript não tem interfaces, este contrato é implícito.
 - **Submeter:** só o Customer (403 nos outros). Valida no servidor (400), compara o título normalizado com os existentes (409 `DUPLICATE`) e, se o cliente avançar, repete com `?confirm=true`. Ao criar, grava o pedido em `EM_ANALISE` (com PostgreSQL regista também a transição `NULL → EM_ANALISE`, que o diagrama não desenha).
-- **Votar:** só o Customer. Pedido inexistente dá 404 e pedido rejeitado dá 409 `INVALID_STATE`; nos dois casos o ecrã diz apenas "Não foi possível registar o voto". Nos outros, `hasVoted` decide entre `addVote` e `removeVote`, e `countVotes` devolve o total (`count(*)` na tabela `votes`).
+- **Votar:** só o Customer. Pedido inexistente dá 404; pedido rejeitado ou submetido pelo próprio cliente dá 409 `INVALID_STATE`; nos três casos o ecrã diz apenas "Não foi possível registar o voto". Nos outros, `hasVoted` decide entre `addVote` e `removeVote`, e `countVotes` devolve o total (`count(*)` na tabela `votes`).
 - **Sugerir e aplicar:** o mesmo endpoint (`POST /api/backlog/ai-prioritize`) com `apply: false` (só sugere, nada é gravado) ou `apply: true` (grava com `updateScores`). A pontuação sai de `calculatePriorityScore(impacto, esforço, votos)`; o impacto e o esforço vêm do que a PO já definiu ou do `HeuristicEstimator`.
 
-## O que não existe (e por isso não está desenhado)
+## O que não está desenhado
 
-Não há Email Service, nem LLM API, nem worker assíncrono: a aplicação não envia emails (as notificações ficam para o Sprint 5) e a "IA" é uma heurística dentro do backend. O desenho original previa a LLM e o worker; os diagramas anteriores (em Mermaid) mostravam-nos, e foram substituídos por estes.
+- **Notificação de confirmação ao submeter:** existe (o `SubmitFeature` chama o `Notifier`, que guarda a notificação e a envia por email com o `SmtpEmailSender`, ou a escreve na consola sem SMTP). Não está no diagrama de submeter para o manter só com o essencial; acontece depois de gravar e uma falha não desfaz a submissão.
+- **LLM API e worker assíncrono:** não existem. A "IA" é uma heurística dentro do backend (`HeuristicEstimator`), um atalho consciente descrito em `arquitetura.md` (secção 7). O desenho original previa a LLM e o worker; os diagramas anteriores (em Mermaid) mostravam-nos, e foram substituídos por estes.
 
-*Critérios cobertos: US2 CA1, CA2 e CA3; US5 CA1 e CA2 (mais a regra do pedido rejeitado); US1 CA1 e CA2.*
+*Critérios cobertos: US2 CA1, CA2 e CA3; US5 CA1, CA2, CA3 e CA4; US1 CA1 e CA2.*

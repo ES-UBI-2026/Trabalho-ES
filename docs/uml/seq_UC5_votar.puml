@@ -31,6 +31,10 @@ else pedido REJEITADO
   UC --> API : InvalidStateError
   API --> UI : 409 INVALID_STATE\n("Pedidos rejeitados não aceitam votos")
   UI --> C : mostrar "Não foi possível registar o voto"
+else pedido submetido pelo próprio cliente
+  UC --> API : InvalidStateError
+  API --> UI : 409 INVALID_STATE\n("Não pode votar no seu próprio pedido")
+  UI --> C : mostrar "Não foi possível registar o voto"
 else pedido aceita votos
   UC -> REPO : hasVoted(featureId, userId)
   activate REPO

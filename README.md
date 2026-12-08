@@ -31,7 +31,7 @@ Começar um pedido é a Product Owner atribuí-lo a uma equipa (passa a "Em dese
 
 **Perfis** (quem cria uma conta fica sempre Cliente; as contas dos outros perfis são as de demonstração): o Cliente submete, vota e vê os seus pedidos, no telemóvel (barra inferior) ou no computador (secções em cima); a Product Owner vê o backlog, sugere e aplica a ordem, fixa prioridades, aprova ou rejeita, gere as milestones e planeia o sprint (equipas e atribuição); o Developer vê o backlog (com o filtro "Os meus") e o Roadmap, comenta, liga as dependências e conclui os pedidos que lhe foram atribuídos; o Scrum Master vê o backlog, aprova ou rejeita, comenta e consulta o Dashboard (a Product Owner também comenta); o Administrador pode tudo e atribui os perfis. Todos os perfis da equipa têm Roadmap e Notificações.
 
-**Testes** (a 8/12/2026): backend com 332 testes, 294 sem base de dados e mais 38 que só correm com o PostgreSQL (`TEST_DATABASE_URL`; no CI correm todos); frontend com 193. `npm run lint` passa nas duas pastas. A interface foi percorrida no browser com os quatro perfis e dados de exemplo.
+**Testes** (a 8/12/2026): backend com 339 testes, 296 sem base de dados e mais 43 que só correm com o PostgreSQL (`TEST_DATABASE_URL`; no CI correm todos); frontend com 193. `npm run lint` passa nas duas pastas. A interface foi percorrida no browser com os quatro perfis e dados de exemplo.
 
 ## Estrutura
 
@@ -84,10 +84,10 @@ Sem `DATABASE_URL` a API guarda tudo em memória (perde os dados e as contas ao 
 docker compose up -d      # precisa do Docker Desktop a correr
 ```
 
-Depois descomenta `DATABASE_URL` no `backend/.env`. Para correr os testes de PostgreSQL:
+Depois descomenta `DATABASE_URL` no `backend/.env`. Os testes de PostgreSQL usam outra base, a `roadflow_test`, no mesmo contentor, para não se misturarem com os dados da demonstração. O `docker compose` cria-a na primeira vez que o contentor arranca; num contentor criado antes, cria-a uma vez com `docker exec roadflow_db createdb -U roadflow_user roadflow_test`. Para correr os testes de PostgreSQL:
 
 ```powershell
-$env:TEST_DATABASE_URL="postgres://roadflow_user:roadflow_password@localhost:5432/roadflow_db"; npm test
+$env:TEST_DATABASE_URL="postgres://roadflow_user:roadflow_password@localhost:5432/roadflow_test"; npm test
 ```
 
 Ou, com o `TEST_DATABASE_URL` já no `backend/.env`: `npm run test:db` (nenhum teste fica saltado).

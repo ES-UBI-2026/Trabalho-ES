@@ -66,7 +66,8 @@ export class PostgresFeatureRepository {
   }
 
   async list() {
-    const { rows } = await this.pool.query('SELECT * FROM features ORDER BY created_at DESC');
+    // O id desempata os pedidos com a mesma data; a mesma ordem do InMemoryFeatureRepository (I-21).
+    const { rows } = await this.pool.query('SELECT * FROM features ORDER BY created_at DESC, id');
     return rows.map(toFeature);
   }
 

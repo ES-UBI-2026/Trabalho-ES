@@ -5,7 +5,7 @@ import { PostgresFeatureRepository } from '../src/infrastructure/postgres/Postgr
 import { createFeatureRequest } from '../src/domain/FeatureRequest.js';
 
 // Só corre com uma base de dados real: docker compose up -d e
-// TEST_DATABASE_URL=postgres://roadflow_user:roadflow_password@localhost:5432/roadflow_db
+// TEST_DATABASE_URL=postgres://roadflow_user:roadflow_password@localhost:5432/roadflow_test
 const url = process.env.TEST_DATABASE_URL;
 const skip = url ? false : 'defina TEST_DATABASE_URL (docker compose up -d)';
 const OWNER = 'it-test';

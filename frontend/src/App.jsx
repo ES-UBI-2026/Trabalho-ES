@@ -14,7 +14,8 @@ import MyRequests from './MyRequests.jsx';
 import ProductBacklog from './ProductBacklog.jsx';
 import MyProfile from './MyProfile.jsx';
 import Profile from './Profile.jsx';
-import Sidebar from './Sidebar.jsx';
+import Sidebar, { canOpen } from './Sidebar.jsx';
+import { clearHash, useHashRoute } from './useHashRoute.js';
 import SubmitFeatureForm from './SubmitFeatureForm.jsx';
 import UserMenu from './UserMenu.jsx';
 import { initials } from './labels.js';
@@ -30,10 +31,14 @@ const CUSTOMER_NAV = [
   { id: 'notifications', label: 'Avisos' },
 ];
 
+const CUSTOMER_PAGES = [...CUSTOMER_NAV.map((item) => item.id), 'me'];
+
 const isTyping = (el) => /^(INPUT|TEXTAREA|SELECT)$/.test(el?.tagName) || el?.isContentEditable;
 
 function CustomerPortal({ api, user, onLogout, unread, onNotificationsChange }) {
-  const [page, setPage] = useState('list');
+  const [route, go] = useHashRoute();
+  const page = CUSTOMER_PAGES.includes(route.page) ? route.page : 'list';
+  const setPage = (id) => go({ page: id });
   const [query, setQuery] = useState('');
   return (
     <div className="mobile">
@@ -65,9 +70,13 @@ function CustomerPortal({ api, user, onLogout, unread, onNotificationsChange }) 
 }
 
 function StaffPortal({ api, user, onLogout, unread, onNotificationsChange }) {
-  const [page, setPage] = useState('backlog');
-  const [detail, setDetail] = useState(null); // pedido aberto no detalhe (M7)
-  const [profile, setProfile] = useState(null); // perfil aberto a partir de uma menção
+  // O ecrã, o pedido aberto no detalhe (M7) e o perfil aberto a partir de uma menção estão no endereço (#/...).
+  const [route, go] = useHashRoute();
+  const page = canOpen(route.page, user.role) ? route.page : 'backlog'; // um ecrã que o perfil não pode abrir mostra o backlog
+  const profile = route.profile;
+  const [detail, setDetail] = useState(null);
+  const detailId = detail ? String(detail.id) : null;
+  const showDetail = route.feature != null && detailId === route.feature;
   const [query, setQuery] = useState('');
   const searchRef = useRef(null);
 
@@ -83,20 +92,44 @@ function StaffPortal({ api, user, onLogout, unread, onNotificationsChange }) {
     return () => document.removeEventListener('keydown', onKey);
   }, []);
 
-  const navigate = (id) => {
-    setPage(id);
-    setDetail(null);
-    setProfile(null);
+  const navigate = (id) => go({ page: id });
+  const openDetail = (feature) => {
+    setDetail(feature);
+    go({ page, feature: feature.id });
   };
+
+  const findFeature = useCallback(
+    async (id) => {
+      const { status, body } = await api.listFeatures();
+      return status === 200 ? (Array.isArray(body) ? body : body?.items ?? []).find((f) => String(f.id) === String(id)) : null;
+    },
+    [api],
+  );
+
+  // O endereço tem um pedido que não está carregado (recarregar a página ou "Avançar"): vai buscá-lo à API.
+  // Se já não existir (ou o perfil não o puder ver), volta à lista.
+  useEffect(() => {
+    if (route.feature == null || detailId === route.feature) return undefined;
+    let cancelled = false;
+    findFeature(route.feature)
+      .then((feature) => {
+        if (cancelled) return;
+        if (feature) setDetail(feature);
+        else go({ page });
+      })
+      .catch(() => {}); // sem ligação: fica a carregar até mudar de ecrã
+    return () => {
+      cancelled = true;
+    };
+  }, [findFeature, route.feature, detailId, page, go]);
 
   // "Abrir pedido" numa notificação: abre o detalhe, onde se comenta e se responde.
   async function openFromNotification(notification) {
     try {
-      const { status, body } = await api.listFeatures();
-      const feature = status === 200 ? (Array.isArray(body) ? body : body?.items ?? []).find((f) => f.id === notification.featureId) : null;
+      const feature = await findFeature(notification.featureId);
       if (feature) {
-        setPage('backlog');
         setDetail(feature);
+        go({ page: 'backlog', feature: feature.id });
       }
     } catch {
       // sem ligação: fica nas notificações
@@ -104,20 +137,21 @@ function StaffPortal({ api, user, onLogout, unread, onNotificationsChange }) {
   }
 
   function screen() {
-    if (profile) return <Profile api={api} id={profile} onBack={() => setProfile(null)} />; // voltar mostra o detalhe onde estava
-    if (detail) {
+    if (profile) return <Profile api={api} id={profile} onBack={() => go({ page, feature: route.feature })} />; // voltar mostra o detalhe onde estava
+    if (route.feature != null && !showDetail) return <Loading label="A carregar o pedido…" />;
+    if (showDetail) {
       return (
         <FeatureComments
           api={api}
           feature={detail}
           backLabel={page === 'portal' ? 'Portal de pedidos' : 'Backlog'}
-          onBack={() => setDetail(null)}
+          onBack={() => go({ page })}
           canAdvance={user.role === 'SOFTWARE_DEVELOPER' || user.role === 'ADMIN'}
           canLink={user.role === 'SOFTWARE_DEVELOPER' || user.role === 'PRODUCT_OWNER' || user.role === 'ADMIN'}
           canEstimate={user.role === 'PRODUCT_OWNER' || user.role === 'ADMIN'}
           canEditFeature={(user.role === 'PRODUCT_OWNER' || user.role === 'ADMIN') && detail.status !== 'CONCLUIDA'}
           onChange={setDetail}
-          onOpenProfile={setProfile}
+          onOpenProfile={(id) => go({ page, feature: route.feature, profile: id })}
         />
       );
     }
@@ -132,15 +166,15 @@ function StaffPortal({ api, user, onLogout, unread, onNotificationsChange }) {
     if (page === 'milestones') return <Milestones api={api} />;
     if (page === 'portal') return <FeatureList api={api} title="Portal de pedidos" canVote={user.role === 'ADMIN'} query={query} onQuery={setQuery} />;
     return ['PRODUCT_OWNER', 'SCRUM_MASTER', 'ADMIN'].includes(user.role) ? (
-      <ProductBacklog api={api} query={query} onQuery={setQuery} onOpen={setDetail} canPrioritize={user.role !== 'SCRUM_MASTER'} />
+      <ProductBacklog api={api} query={query} onQuery={setQuery} onOpen={openDetail} canPrioritize={user.role !== 'SCRUM_MASTER'} />
     ) : (
-      <DeveloperFeatures api={api} user={user} query={query} onQuery={setQuery} onOpen={setDetail} />
+      <DeveloperFeatures api={api} user={user} query={query} onQuery={setQuery} onOpen={openDetail} />
     );
   }
 
   return (
     <div className="shell">
-      <Sidebar user={user} page={detail ? 'backlog' : page} onNavigate={navigate} query={query} onQuery={setQuery} searchRef={searchRef} onLogout={onLogout} unread={unread} />
+      <Sidebar user={user} page={route.feature != null ? 'backlog' : page} onNavigate={navigate} query={query} onQuery={setQuery} searchRef={searchRef} onLogout={onLogout} unread={unread} />
       <main className="content">{screen()}</main>
     </div>
   );
@@ -154,6 +188,7 @@ export default function App() {
   const [booting, setBooting] = useState(true);
   const logout = useCallback(() => {
     setSession(null);
+    clearHash();
     endSession().catch(() => {}); // sem ligação, o cookie expira sozinho
   }, []);
   const api = useMemo(() => makeApi(logout), [logout]);

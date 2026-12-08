@@ -27,6 +27,7 @@ beforeEach(() => {
   vi.unstubAllGlobals();
   localStorage.clear();
   sessionStorage.clear();
+  window.history.replaceState(null, '', '/'); // o endereço (#/ecrã) não passa de um teste para o outro
 });
 
 test('sem sessão abre o ecrã Entrar', async () => {
@@ -354,4 +355,58 @@ test('o Administrador vê "Novo pedido" e "Os meus pedidos" na barra lateral e s
   await screen.findByRole('heading', { name: 'Backlog' });
   expect(screen.queryByRole('button', { name: 'Novo pedido' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Os meus pedidos' })).toBeNull();
+});
+
+test('I-28: cada ecrã tem o seu endereço e o Retroceder do browser volta ao ecrã anterior', async () => {
+  stubApi({ 'POST /api/auth/login': login(user('PRODUCT_OWNER', 'Sofia Almeida')) });
+  const u = userEvent.setup();
+  render(<App />);
+  await signIn(u);
+  await screen.findByRole('heading', { name: 'Backlog' });
+
+  await u.click(screen.getByRole('button', { name: 'Milestones' }));
+  expect(await screen.findByRole('heading', { name: 'Milestones' })).toBeTruthy();
+  expect(window.location.hash).toBe('#/milestones');
+
+  window.history.back();
+  expect(await screen.findByRole('heading', { name: 'Backlog' })).toBeTruthy();
+});
+
+test('I-28: abrir a aplicação com um endereço abre esse ecrã, mas só se o perfil o puder abrir', async () => {
+  window.history.replaceState(null, '', '/#/roadmap');
+  stubApi({ 'GET /api/auth/me': respond(200, { user: user('SOFTWARE_DEVELOPER', 'Tiago Silva') }), 'GET /api/roadmap': respond(200, { sprints: [], features: [], dependencies: [] }) });
+  const { unmount } = render(<App />);
+  expect(await screen.findByRole('heading', { name: 'Roadmap' })).toBeTruthy();
+  unmount();
+
+  window.history.replaceState(null, '', '/#/sprint'); // o Sprint é só da Product Owner
+  render(<App />);
+  expect(await screen.findByRole('heading', { name: 'Backlog' })).toBeTruthy();
+});
+
+test('I-28: o detalhe do pedido tem endereço: recarregar abre o pedido e o Retroceder volta à lista', async () => {
+  const feature = { id: 'f1', title: 'Modo escuro', description: 'Tema', status: 'APROVADO', category: 'INTERFACE', tags: [], votes: 0, createdAt: new Date().toISOString() };
+  window.history.replaceState(null, '', '/#/backlog/pedido/f1');
+  stubApi({ 'GET /api/auth/me': respond(200, { user: user('SOFTWARE_DEVELOPER', 'Tiago Silva') }), 'GET /api/features': respond(200, [feature]) });
+  const u = userEvent.setup();
+  render(<App />);
+  expect(await screen.findByRole('heading', { name: 'Modo escuro' })).toBeTruthy();
+
+  await u.click(screen.getByRole('button', { name: /Backlog/, current: 'page' }));
+  expect(window.location.hash).toBe('#/backlog');
+  window.history.back();
+  expect(await screen.findByRole('heading', { name: 'Modo escuro' })).toBeTruthy();
+});
+
+test('I-28: Sair limpa o endereço, para a conta seguinte não abrir onde a anterior estava', async () => {
+  stubApi({ 'POST /api/auth/login': login(user('PRODUCT_OWNER', 'Sofia Almeida')) });
+  const u = userEvent.setup();
+  render(<App />);
+  await signIn(u);
+  await u.click(await screen.findByRole('button', { name: 'Milestones' }));
+  expect(window.location.hash).toBe('#/milestones');
+
+  await u.click(screen.getByRole('button', { name: 'Menu de Sofia Almeida' }));
+  await u.click(screen.getByRole('menuitem', { name: 'Terminar sessão' }));
+  expect(window.location.hash).toBe('');
 });

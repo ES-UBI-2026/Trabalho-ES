@@ -50,6 +50,8 @@ import {
 } from '../domain/errors.js';
 import { Role, STAFF_ROLES } from '../domain/enums.js';
 import { HeuristicEstimator } from '../infrastructure/ai/HeuristicEstimator.js';
+import { TemplateStoryGenerator } from '../infrastructure/ai/TemplateStoryGenerator.js';
+import { GenerateUserStory } from '../usecases/GenerateUserStory.js';
 import { InMemoryMilestoneRepository } from '../infrastructure/InMemoryMilestoneRepository.js';
 import { InMemoryCommentRepository } from '../infrastructure/InMemoryCommentRepository.js';
 import { InMemoryUserRepository } from '../infrastructure/InMemoryUserRepository.js';
@@ -83,6 +85,7 @@ export function createApp({
   appUrl = 'http://localhost:5173', // endereço da interface, para a ligação do email de recuperação
   jwtSecret,
   estimator = new HeuristicEstimator(),
+  storyGenerator = new TemplateStoryGenerator(),
   enableDevTokens = false,
   secureCookies = false, // true só com HTTPS (produção)
   allowUnrevocableTokens = false, // só para testes: aceita tokens sem identificador
@@ -136,6 +139,7 @@ export function createApp({
   const prioritizeBacklog = new PrioritizeBacklogAI(featureRepository, estimator);
   const setManualPriority = new SetManualPriority(featureRepository);
   const setEstimate = new SetEstimate(featureRepository);
+  const generateStory = new GenerateUserStory(featureRepository, storyGenerator);
   const notifier = new Notifier(notificationRepository, userRepository, emailSender);
   const submitFeature = new SubmitFeature(featureRepository, attachmentRepository, notifier); // o cliente recebe a confirmação
   const editFeature = new EditFeature(featureRepository, notifier);
@@ -398,6 +402,11 @@ export function createApp({
   app.put('/api/features/:id/details', auth, requireRole(Role.PRODUCT_OWNER, Role.SOFTWARE_DEVELOPER), async (req, res) => {
     // O id vem sempre da URL: um featureId no corpo não o pode substituir (I-17).
     res.json(await updateDetails.execute({ ...req.body, featureId: uuidParam(req.params.id) }));
+  });
+
+  // Sugere a história e os critérios (não grava); quem os pode escrever pode pedir a sugestão.
+  app.post('/api/features/:id/story-suggestion', auth, requireRole(Role.PRODUCT_OWNER, Role.SOFTWARE_DEVELOPER), async (req, res) => {
+    res.json(await generateStory.execute({ featureId: uuidParam(req.params.id) }));
   });
 
   // A equipa: nomes para o "@" nos comentários e o perfil de quem é mencionado.

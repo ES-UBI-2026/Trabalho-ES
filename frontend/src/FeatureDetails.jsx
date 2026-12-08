@@ -11,12 +11,33 @@ export default function FeatureDetails({ api, feature, canEdit, onChange }) {
   const [links, setLinks] = useState('');
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState(null);
+  const [generating, setGenerating] = useState(false);
+  const [suggested, setSuggested] = useState(false);
 
   const criteriaList = feature.criteria ?? [];
   const linkList = feature.links ?? [];
   const empty = !feature.story && criteriaList.length === 0 && linkList.length === 0;
 
+  // A sugestão só preenche o formulário: nada é gravado sem a pessoa carregar em "Guardar".
+  async function generate() {
+    setGenerating(true);
+    setProblem(null);
+    try {
+      const { status, body } = await api.suggestStory(feature.id);
+      if (status !== 200) throw new Error();
+      edit();
+      setStory(body.story);
+      setCriteria(body.criteria.join('\n'));
+      setSuggested(true);
+    } catch {
+      setProblem('Não foi possível gerar a sugestão. Tente novamente.');
+    } finally {
+      setGenerating(false);
+    }
+  }
+
   function edit() {
+    setSuggested(false);
     setStory(feature.story ?? '');
     setCriteria(criteriaList.join('\n'));
     setLinks(linkList.join('\n'));
@@ -47,6 +68,7 @@ export default function FeatureDetails({ api, feature, canEdit, onChange }) {
   if (editing) {
     return (
       <div className="details">
+        {suggested && <p className="muted">Sugestão automática: reveja o texto antes de guardar.</p>}
         <div className="field">
           <label htmlFor="d-story">História</label>
           <textarea id="d-story" rows={3} maxLength={500} value={story} onChange={(e) => setStory(e.target.value)} />
@@ -109,10 +131,20 @@ export default function FeatureDetails({ api, feature, canEdit, onChange }) {
         </>
       )}
       {empty && canEdit && <p className="muted">Ainda sem história, critérios nem ligações.</p>}
+      {canEdit && problem && (
+        <p className="error" role="alert">
+          {problem}
+        </p>
+      )}
       {canEdit && (
-        <button type="button" className="small" onClick={edit}>
-          {empty ? 'Acrescentar detalhes' : 'Editar detalhes'}
-        </button>
+        <div className="row">
+          <button type="button" className="small" onClick={edit}>
+            {empty ? 'Acrescentar detalhes' : 'Editar detalhes'}
+          </button>
+          <button type="button" className="small" disabled={generating} onClick={generate}>
+            {generating ? 'A gerar…' : 'Gerar com IA'}
+          </button>
+        </div>
       )}
     </div>
   );

@@ -1,7 +1,7 @@
 import { initials, ROLE_TITLE } from './labels.js';
 import UserMenu from './UserMenu.jsx';
 
-// Itens da barra lateral do protótipo. "soon": ecrã desenhado mas ainda por codificar (Sprint 5).
+// Itens da barra lateral do protótipo.
 const MAIN = [
   { id: 'backlog', label: 'Backlog' },
   { id: 'sprint', label: 'Sprint', roles: ['PRODUCT_OWNER'], only: 'Só a Product Owner' },
@@ -21,17 +21,13 @@ const SECONDARY = [
 function NavItem({ item, user, page, onNavigate, unread = 0 }) {
   const forbidden = item.roles && !item.roles.includes(user.role) && user.role !== 'ADMIN'; // o Administrador tem acesso a tudo
   if (forbidden) return null; // um item que o perfil não pode abrir não aparece (antes ficava cinzento, como se estivesse avariado)
-  const disabled = item.soon;
   return (
     <button
       type="button"
-      disabled={disabled}
       aria-current={page === item.id ? 'page' : undefined}
-      title={item.soon ? 'Disponível no Sprint 5' : undefined}
       onClick={() => onNavigate(item.id)}
     >
       {item.label}
-      {item.soon && <small>Sprint 5</small>}
       {item.id === 'notifications' && unread > 0 && (
         <small className="badge" aria-label={`${unread} por ler`}>
           {unread}

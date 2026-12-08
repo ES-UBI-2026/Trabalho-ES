@@ -47,6 +47,7 @@ export const makeApi = (onUnauthorized) => {
     unassignFeature: (id) => call('DELETE', `/api/features/${id}/assignment`),
     // M7: história, critérios e ligações do pedido.
     saveDetails: (id, data) => call('PUT', `/api/features/${id}/details`, data),
+    suggestStory: (id) => call('POST', `/api/features/${id}/story-suggestion`),
     assignFeature: (id, data) => call('POST', `/api/features/${id}/assignment`, data),
     // US4: dependências e Roadmap.
     getRoadmap: (sprintId) => call('GET', sprintId ? `/api/roadmap?sprintId=${sprintId}` : '/api/roadmap'),

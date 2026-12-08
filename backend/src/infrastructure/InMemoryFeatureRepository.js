@@ -1,4 +1,8 @@
 // shortcut: repositório em memória (perde os dados ao reiniciar); é o que corre quando DATABASE_URL não está definido.
+
+// created_at DESC, id ASC, como no Postgres (os UUID em minúsculas comparam-se como texto pela mesma ordem).
+const byNewestFirst = (a, b) => new Date(b.createdAt) - new Date(a.createdAt) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+
 export class InMemoryFeatureRepository {
   #features = new Map();
   #votes = new Map(); // featureId -> Set de userId
@@ -22,8 +26,9 @@ export class InMemoryFeatureRepository {
     return this.#transitions.map((t) => ({ ...t }));
   }
 
+  // Do mais recente para o mais antigo e, na mesma data, pelo id: a mesma ordem do PostgresFeatureRepository (I-21).
   async list() {
-    return [...this.#features.values()].map((f) => ({ ...f }));
+    return [...this.#features.values()].map((f) => ({ ...f })).sort(byNewestFirst);
   }
 
   async findById(id) {

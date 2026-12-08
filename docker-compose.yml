@@ -1,5 +1,5 @@
-# Base de dados de desenvolvimento (credenciais só para uso local).
-# A porta só fica exposta em 127.0.0.1, não na rede.
+# Bases de dados de desenvolvimento (roadflow_db) e de testes (roadflow_test), no mesmo contentor.
+# Credenciais só para uso local; a porta só fica exposta em 127.0.0.1, não na rede.
 services:
   postgres:
     image: postgres:16-alpine
@@ -12,6 +12,8 @@ services:
       - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+      # Cria a roadflow_test na primeira vez que o contentor arranca (I-23).
+      - ./docker/init-test-db.sql:/docker-entrypoint-initdb.d/init-test-db.sql:ro
 
 volumes:
   pgdata:

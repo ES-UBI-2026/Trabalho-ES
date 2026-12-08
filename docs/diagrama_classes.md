@@ -242,7 +242,7 @@ classDiagram
 | `AddComment`, `ListComments` | `CommentRepository` (`add`, `listByFeature`) e o `FeatureRepository` (`findById`) | US7 |
 | `RegisterUser`, `LoginUser` | `UserRepository` (`add`, `findByEmail`, `findById`) e o gerador de hashes (scrypt) | contas |
 
-> **Uma exceção à regra de dependência:** `RegisterUser` e `LoginUser` importam o gerador de hashes diretamente da camada `infrastructure`. Os outros casos de uso só conhecem o repositório.
+> **Sem exceções à regra de dependência:** nenhum caso de uso importa da camada `infrastructure`. O gerador de hashes (`{ hash, verify }`) e o repositório de anexos entram pelo construtor de `RegisterUser`, `LoginUser`, `PasswordReset` e `SubmitFeature`, e são ligados em `app.js`. O teste `backend/test/architecture.test.js` garante-o.
 
 ## O que mudou face à versão do Jira
 
@@ -289,11 +289,11 @@ A especificação revista (personas, cenários e histórias) põe a US6 no **Scr
 | `User` e os quatro perfis | `domain/User.js`; tabela `users`; `RegisterUser`, `LoginUser` | implementado (o registo cria sempre um Cliente) |
 | `FeatureRequest`, `FeatureStatus`, `FeatureCategory`, `FeatureTag` | `domain/FeatureRequest.js`, `enums.js`; tabela `features` | implementado (sem `addDependency`) |
 | `Vote` | tabela `votes`; `VoteFeature` | implementado |
-| `StateTransition` | tabela `state_transition_logs` (escrita ao criar o pedido e a cada mudança de estado, só com PostgreSQL) | guardado; falta ler para as métricas |
+| `StateTransition` | tabela `state_transition_logs` com PostgreSQL; em memória, uma lista com o mesmo formato. Escrita ao criar o pedido e a cada mudança de estado, lida por `listTransitions()` | implementado (é a base das métricas) |
 | `Milestone`, `Roadmap` | `domain/Milestone.js`; tabela `milestones`; `CreateMilestone`, `ListMilestones`, `AssignFeatureToMilestone` | implementado (o `Roadmap` é implícito: há um só) |
 | `Comment` | `domain/Comment.js`; tabela `comments`; `AddComment`, `ListComments` | implementado |
 | `ProductOwner.generateAIPriority`, `reviewFeature` | `PrioritizeBacklogAI`, `ReviewFeature` | implementado |
-| `FeatureRepository` (contrato implícito) | `InMemoryFeatureRepository`, `PostgresFeatureRepository` (mesmos 18 métodos); não existe como ficheiro | implementado |
+| `FeatureRepository` (contrato implícito) | `InMemoryFeatureRepository`, `PostgresFeatureRepository` (mesmos 20 métodos); não existe como ficheiro | implementado |
 | `HeuristicEstimator`, `calculatePriorityScore` | `infrastructure/ai/HeuristicEstimator.js`, `domain/priorityScore.js` | implementado |
 | `Team`, `SprintBacklog`, `Notification`, dependências | `domain/Planning.js` (`createTeam`, `createSprint`, `createNotification`); `AssignFeatureToTeam`, `AddDependency`, `GetRoadmap`, `Notifier`; tabelas `teams`, `team_members`, `sprints`, `feature_dependencies`, `notifications` | implementado (o "SprintBacklog" é o sprint e os pedidos que lhe foram atribuídos) |
-| `Metrics` | `GetMetrics` (calculado em cada pedido, sem tabela) | implementado (sem filtros) |
+| `Metrics` | `GetMetrics` (calculado em cada pedido, sem tabela, a partir do histórico de estados) | implementado (as 7 métricas, com filtros por equipa e sprint) |

@@ -49,7 +49,6 @@ const NEXT_ACTION = {
 };
 
 // UC7 / US7 (M7): detalhe da funcionalidade, com o estado ao lado e os comentários.
-// shortcut: as menções com @ (US7 CA2) ainda não são tratadas; o texto fica como foi escrito.
 const EFFORTS = [1, 2, 3, 5, 8, 13];
 const IMPACT_BY_LEVEL = { Baixo: 'BAIXO', Médio: 'MEDIO', Alto: 'ALTO' };
 

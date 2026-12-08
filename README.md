@@ -6,7 +6,7 @@ Feature Request & Product Roadmap Management System (Engenharia de Software 2026
 
 **CI:** cada push para o `main` e cada pull request corre no GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)): no backend, `npm run lint` e `npm test` com um PostgreSQL 16 (os testes de base de dados também correm); no frontend, `npm run lint`, `npm test` e `npm run build`.
 
-## Estado (Sprint 4)
+## Estado (Sprint 5)
 
 A interface segue o protótipo final (14 ecrãs). A comparação ecrã a ecrã está em [docs/prototipo_vs_implementacao.md](docs/prototipo_vs_implementacao.md).
 
@@ -15,33 +15,35 @@ A interface segue o protótipo final (14 ecrãs). A comparação ecrã a ecrã e
 | Criar conta e Entrar | feito (palavra-passe com scrypt, JWT) | feito | sim |
 | US2 Submeter pedido (UC1, M2) | feito (CA1, CA2, CA3; categoria e tags) | feito | sim |
 | M11 Os meus pedidos | feito (estado, motivo da rejeição) | feito | sim |
-| US5 Votar (UC5, M5) | feito (CA1, CA2) | feito | sim |
+| US5 Votar (UC5, M5) | feito (CA1 a CA4: rejeitados e o próprio pedido não aceitam votos) | feito | sim |
 | US1 Priorizar com IA (UC2, M1) | feito (CA1, CA2, CA3; sugerir, aplicar e fixar a prioridade à mão) | feito | sim |
-| Aprovar ou rejeitar pedidos (passo das atividades) | feito | feito (coluna "Ações" do M1) | sim |
-| US8 Milestones (UC8, M8) | feito (CA1, CA2) | feito | sim |
+| Aprovar ou rejeitar pedidos (R1, passo das atividades) | feito (Product Owner e Scrum Master; o cliente é notificado) | feito (coluna "Ações" do M1) | sim |
+| US8 Milestones (UC8, M8) | feito (CA1, CA2; pedidos Aprovados, Em desenvolvimento ou Concluídos) | feito (arrastar e largar) | sim |
 | US7 Comentários (UC7, M7) | feito (CA1, CA2: menções com `@`, ligação ao perfil e notificação) | feito (parte do M7) | sim |
-| US6 Dashboard (UC6, M6) | feito (CA1, CA2, CA3: Lead Time e Cycle Time, exportar em CSV e PDF, filtros por equipa e sprint) | feito (só o Scrum Master) | sim |
+| US6 Dashboard (UC6, M6) | feito (CA1 a CA4: as 7 métricas a partir do histórico de estados, exportar em CSV e PDF, filtros por equipa e sprint) | feito (só o Scrum Master) | sim |
 | US3 Sprint (UC3, M3) | feito (CA1, CA2, CA3: equipas, sprints, capacidade em pontos e atribuição) | feito (só a Product Owner) | sim |
 | US4 Roadmap (UC4, M4) | feito (CA1, CA2: dependências sem ciclos e filtro por sprint) | feito (diagrama com setas) | sim |
-| Notificações (Notification Service) | feito (a atribuição notifica o developer; o email é simulado) | feito (total por ler na sidebar) | sim |
+| Notificações (Notification Service) | feito (confirmação ao submeter, decisão, atribuição, comentários e menções; email por SMTP ou na consola) | feito (total por ler na sidebar; "Avisos" para o Cliente) | sim |
+| UC9 Administração (perfis) | feito (só o Administrador) | feito (área "Administração") | sim |
 
-Começar um pedido é a Product Owner atribuí-lo a uma equipa (passa a "Em desenvolvimento"); o developer atribuído conclui-o no detalhe do pedido. São estas datas que dão o Lead Time e o Cycle Time do Dashboard. O pedido aceita um anexo (PNG, JPEG, PDF ou texto, até 2 MB), guardado na base de dados. O Scrum Master também aprova e rejeita pedidos em análise (a ordem do backlog e a atribuição continuam só da Product Owner). A Product Owner também edita e apaga sprints e equipas (só os que não têm pedidos atribuídos), desfaz uma atribuição (o pedido volta a Aprovado), o detalhe do pedido tem história, critérios e ligações, e o Dashboard mostra a carga por equipa. A palavra-passe recupera-se por email (ligação de uso único, válida uma hora). Por fazer: nada dos critérios; o que falta está em "Limitações".
+Começar um pedido é a Product Owner atribuí-lo a uma equipa (passa a "Em desenvolvimento"); o developer atribuído conclui-o no detalhe do pedido. São estas datas que dão o Lead Time e o Cycle Time do Dashboard. O pedido aceita um anexo (PNG, JPEG, PDF ou texto, até 2 MB), guardado na base de dados. O Scrum Master também aprova e rejeita pedidos em análise (a ordem do backlog e a atribuição continuam só da Product Owner). A Product Owner também edita e apaga sprints e equipas (só os que não têm pedidos atribuídos), desfaz uma atribuição (o pedido volta a Aprovado), o detalhe do pedido tem história, critérios e ligações, e o Dashboard mostra a carga por equipa. A palavra-passe recupera-se por email (ligação de uso único, válida uma hora). Por fazer: nada dos critérios; o que ficou simplificado está em "Atalhos conscientes", mais abaixo.
 
-**Perfis** (quem cria uma conta fica sempre Cliente; as contas dos outros perfis são as de demonstração): o Cliente submete, vota e vê os seus pedidos, no telemóvel (barra inferior) ou no computador (secções em cima); a Product Owner vê o backlog, sugere e aplica a ordem, fixa prioridades, aprova ou rejeita, gere as milestones e planeia o sprint (equipas e atribuição); o Developer vê o backlog e o Roadmap, comenta, liga as dependências e conclui os pedidos que lhe foram atribuídos; o Scrum Master vê o backlog, comenta e consulta o Dashboard (a Product Owner também comenta). Todos os perfis da equipa têm Roadmap e Notificações.
+**Perfis** (quem cria uma conta fica sempre Cliente; as contas dos outros perfis são as de demonstração): o Cliente submete, vota e vê os seus pedidos, no telemóvel (barra inferior) ou no computador (secções em cima); a Product Owner vê o backlog, sugere e aplica a ordem, fixa prioridades, aprova ou rejeita, gere as milestones e planeia o sprint (equipas e atribuição); o Developer vê o backlog e o Roadmap, comenta, liga as dependências e conclui os pedidos que lhe foram atribuídos; o Scrum Master vê o backlog, aprova ou rejeita, comenta e consulta o Dashboard (a Product Owner também comenta); o Administrador pode tudo e atribui os perfis. Todos os perfis da equipa têm Roadmap e Notificações.
 
-**Testes:** backend 197 a passar sem base de dados e 220 com o PostgreSQL ligado (os 23 de integração só correm com `TEST_DATABASE_URL`); frontend 141 a passar. A interface foi percorrida no browser com os quatro perfis e dados de exemplo.
+**Testes** (a 8/12/2026): backend com 315 testes, 280 sem base de dados e mais 35 que só correm com o PostgreSQL (`TEST_DATABASE_URL`; no CI correm todos); frontend com 185. `npm run lint` passa nas duas pastas. A interface foi percorrida no browser com os quatro perfis e dados de exemplo.
 
 ## Estrutura
 
 ```
 backend/            Node + Express, Clean Architecture
   src/domain/         entidades e regras (FeatureRequest, User, prioridade, enums, erros)
-  src/usecases/       SubmitFeature, VoteFeature, PrioritizeBacklogAI, ReviewFeature, milestones, comentários, RegisterUser, LoginUser
-  src/infrastructure/ repositórios (memória e PostgreSQL), estimador de IA e hash de palavras-passe
+  src/usecases/       SubmitFeature, VoteFeature, PrioritizeBacklogAI, ReviewFeature, equipas e sprints, milestones, comentários, métricas, notificações, contas e administração
+  src/infrastructure/ repositórios (memória e PostgreSQL), estimador de IA, hash de palavras-passe e envio de email (SMTP ou consola)
   src/http/           rotas, JWT e perfis (RBAC)
   test/               testes (cada critério de aceitação vira um teste)
 frontend/           React + Vite (Entrar e Criar conta; Customer no telemóvel e no computador, sidebar para os outros perfis)
 docs/               protótipo vs implementação, casos de uso, cenários, critérios, classes, arquitetura, sequência (PlantUML, em docs/uml) e refactoring
+.github/workflows/  CI (lint, testes e build)
 docker-compose.yml  PostgreSQL de desenvolvimento
 ```
 
@@ -62,7 +64,12 @@ npm install
 npm run dev               # http://localhost:5173 (o Vite reencaminha /api para a API)
 ```
 
-Testes: `npm test` em cada pasta.
+Testes e lint, em cada pasta:
+
+```bash
+npm test
+npm run lint
+```
 
 **Contas:** com `SEED_DEMO_USERS=true` (já vem no `.env.example`) a API cria as quatro personas do protótipo e uma conta de Administrador (`admin@roadflow.pt`): `helena@roadflow.pt` (Cliente), `sofia@roadflow.pt` (Product Owner), `tiago@roadflow.pt` (Developer) e `ricardo@roadflow.pt` (Scrum Master). O Administrador tem acesso a tudo e, na área "Administração", atribui o perfil de cada conta (quem cria conta fica sempre Cliente); a mudança vale logo. A palavra-passe é a de `DEMO_PASSWORD`, no `.env`. Também se pode criar uma conta nova no ecrã "Criar conta".
 

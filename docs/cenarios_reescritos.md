@@ -2,7 +2,7 @@
 
 Formato dos slides T03: título, persona, objetivo, e uma narrativa em 2 parágrafos que descreve o que a pessoa faz, o problema que hoje não consegue resolver bem e como o sistema o resolve. Escritos do ponto de vista do utilizador, sem detalhes de implementação.
 
-**Antes de usar:** lê cada um e corrige o que não bater com o que a equipa decidiu. Os nomes, pontos e datas vêm dos wireframes (Sprint 4, Equipas Alfa e Beta, Release 1.2, 15 de dezembro); o limite de capacidade por equipa e os passos alternativos (aviso de sobrecarga, exportar relatório) vêm dos critérios de aceitação.
+Os passos foram conferidos com os ecrãs da aplicação (Sprint 5). Os nomes, pontos e datas vêm dos wireframes (Sprint 4, Equipas Alfa e Beta, Release 1.2, 15 de dezembro); o limite de capacidade por equipa e os passos alternativos (aviso de sobrecarga, exportar relatório) vêm dos critérios de aceitação.
 
 ---
 
@@ -30,7 +30,7 @@ Escreve o título "Modo Escuro" e uma breve descrição de como a ajudaria, esco
 **Persona:** P1 Sofia Almeida (Product Owner) · **História:** US3
 **Objetivo:** fechar o Sprint Backlog do Sprint 4 sem sobrecarregar nenhuma equipa.
 
-No início do Sprint 4, Sofia tem três funcionalidades aprovadas: Modo escuro, Autenticação por 2FA e Exportar relatórios PDF. Antes, distribuía o trabalho por mensagens e só percebia que uma equipa estava sobrecarregada a meio do sprint. Agora abre o ecrã "Atribuir ao Sprint 4", vê as funcionalidades aprovadas de um lado e a carga de cada equipa do outro.
+No início do Sprint 4, Sofia tem três funcionalidades aprovadas: Modo escuro, Autenticação por 2FA e Exportar relatórios PDF. Antes, distribuía o trabalho por mensagens e só percebia que uma equipa estava sobrecarregada a meio do sprint. Agora abre o ecrã "Sprint", escolhe o Sprint 4 e vê as funcionalidades aprovadas por atribuir de um lado e a carga de cada equipa do outro.
 
 Atribui o Modo escuro à Equipa Alfa: o sistema atualiza a carga da equipa, o estado da funcionalidade passa a "Em desenvolvimento" e o developer responsável recebe uma notificação. Quando tenta dar à mesma equipa mais trabalho do que cabe no sprint, o sistema avisa da sobrecarga e não deixa avançar, e Sofia passa a tarefa para a Equipa Beta. No fim, fecha o Sprint Backlog, pronto a iniciar.
 
@@ -60,7 +60,7 @@ Mais tarde, arrepende-se de outro voto que deu e toca de novo no botão para o r
 **Persona:** P4 Ricardo Neves (Scrum Master) · **História:** US6
 **Objetivo:** avaliar a capacidade de entrega da equipa no último sprint.
 
-Ricardo prepara a revisão do sprint. Até agora exportava os dados do quadro de tarefas para uma folha e calculava os tempos à mão, o que levava horas e raramente batia certo. No portátil, abre o separador "Dashboard" e vê, já calculados, o Lead Time e o Cycle Time, com o gráfico de Cycle Time por sprint.
+Ricardo prepara a revisão do sprint. Até agora exportava os dados do quadro de tarefas para uma folha e calculava os tempos à mão, o que levava horas e raramente batia certo. No portátil, abre o separador "Dashboard" e vê, já calculados, o Lead Time e o Cycle Time de cada pedido, quantos pedidos entraram, quantos foram aprovados e rejeitados, a carga de cada equipa e o progresso de cada release.
 
 Filtra por equipa e por sprint para comparar a Equipa Alfa com a Beta e repara que o Cycle Time subiu no último sprint. Exporta um relatório em PDF para levar à reunião, onde a equipa discute as causas com os números à frente.
 

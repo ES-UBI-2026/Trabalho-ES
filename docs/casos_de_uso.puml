@@ -10,6 +10,7 @@ actor "Customer" as CU
 actor "Product Owner" as PO
 actor "Software Developer" as SD
 actor "Scrum Master" as SM
+actor "Administrador" as AD
 
 rectangle "RoadFlow" {
   usecase "Submeter Pedido\nde Funcionalidade" as UC1
@@ -35,6 +36,7 @@ rectangle "RoadFlow" {
   usecase "Notificar Utilizador\nMencionado" as E7b
   usecase "Criar e Gerir\nMilestones" as UC8
   usecase "Associar\nFuncionalidades" as E8
+  usecase "Gerir Perfis\ndas Contas" as UC9
   note "Todos os casos de uso\nexigem autenticação." as N1
 }
 
@@ -49,6 +51,13 @@ PO -- UC8
 SD -- UC4
 SD -- UC7
 SM -- UC6
+AD -- UC9
+
+' O Administrador faz tudo o que os outros perfis fazem.
+AD --|> CU
+AD --|> PO
+AD --|> SD
+AD --|> SM
 
 UC2 -- LLM
 E1c -- EM

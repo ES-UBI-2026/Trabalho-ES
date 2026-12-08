@@ -4,7 +4,7 @@
 
 Feature Request & Product Roadmap Management System (Engenharia de Software 2026/27, UBI).
 
-**CI:** cada push para o `main` e cada pull request corre no GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)): no backend, `npm run lint` e os testes com um PostgreSQL 16 (os testes de base de dados também correm) e a cobertura do código, cuja tabela fica no resumo da execução ("Summary"); os testes do backend correm também no Node 20 e no Node 24 (o `package.json` aceita Node >= 20.6); no frontend, `npm run lint`, `npm test` e `npm run build`.
+**CI:** cada push para o `main` e cada pull request corre no GitHub Actions ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)): no backend, `npm run lint` e os testes com um PostgreSQL 16 (os testes de base de dados também correm), com a cobertura do código no fim do registo; no frontend, `npm run lint`, `npm test` e `npm run build`.
 
 ## Estado (Sprint 5)
 

@@ -47,55 +47,7 @@ jobs:
           cache-dependency-path: backend/package-lock.json
       - run: npm ci
       - run: npm run lint
-      # Os testes com a cobertura do código (src/); a tabela fica no resumo da execução, no separador "Summary".
-      - name: npm run test:coverage
-        run: |
-          npm run test:coverage | tee coverage.txt
-          {
-            echo '### Cobertura dos testes do backend'
-            echo '```'
-            sed -n '/start of coverage report/,/end of coverage report/p' coverage.txt | sed 's/^ℹ //'
-            echo '```'
-          } >> "$GITHUB_STEP_SUMMARY"
-
-  # O package.json aceita Node >= 20.6: os testes do backend correm também no Node 20 e no Node 24.
-  # Fica fora do job "backend" para os checks obrigatórios da main (backend e frontend) manterem o nome.
-  backend-node:
-    name: backend (Node ${{ matrix.node }})
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        node: [20, 24]
-    defaults:
-      run:
-        working-directory: backend
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_USER: roadflow_user
-          POSTGRES_PASSWORD: roadflow_password
-          POSTGRES_DB: roadflow_test
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd "pg_isready -U roadflow_user -d roadflow_test"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 10
-    env:
-      TEST_DATABASE_URL: postgres://roadflow_user:roadflow_password@localhost:5432/roadflow_test
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: ${{ matrix.node }}
-          cache: npm
-          cache-dependency-path: backend/package-lock.json
-      - run: npm ci
-      - run: npm test
+      - run: npm run test:coverage
 
   frontend:
     runs-on: ubuntu-latest

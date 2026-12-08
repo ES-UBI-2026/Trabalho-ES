@@ -47,7 +47,7 @@ No código, as camadas são `domain` (entidades e regras), `usecases`, `infrastr
 
 | Serviço | Responsabilidade | Histórias |
 |---|---|---|
-| Feature & Voting Service | Criação e triagem de pedidos, decisão aprovar/rejeitar (PO ou Scrum Master), contagem de votos | US2, US5 |
+| Feature & Voting Service | Criação, edição com versões e triagem de pedidos, decisão aprovar/rejeitar (PO ou Scrum Master), contagem de votos | US2, US5 |
 | Roadmap & Milestone Service | Equipas, grafo de dependências, releases e milestones | US3, US4, US8 |
 | Collaboration Service | Comentários técnicos contextuais (Dev, PO e SM) | US7 |
 | Agile Metrics Engine | As 7 métricas a partir do histórico de estados (`listTransitions()`) | US6 |
@@ -137,8 +137,9 @@ Transições permitidas: `EM_ANALISE` → `APROVADO` ou `REJEITADO` (a PO ou o S
 | UC5 (US5) | `VoteFeature` · Feature & Voting | `POST /api/features/:id/votes` | `votes` | implementado |
 | UC6 (US6) | `GetMetrics` · Agile Metrics Engine | `GET /api/metrics?teamId&sprintId` (a exportação em CSV e em PDF é feita no ecrã) | `state_transition_logs` (lido com `listTransitions()`), `features`, `teams`, `milestones` | implementado |
 | UC7 (US7) | `AddComment`, `ListComments`, `ListPeople`, `GetPerson` · Collaboration | `GET`, `POST /api/features/:id/comments`, `GET /api/users` (nomes para o `@`) e `GET /api/users/:id` (perfil) | `comments` (com as menções) | implementado |
-| UC8 (US8) | `CreateMilestone`, `ListMilestones`, `AssignFeatureToMilestone` · Roadmap & Milestone | `GET`, `POST /api/milestones`, `POST /api/milestones/:id/features` e `DELETE /api/milestones/:id/features/:featureId` | `milestones`, `features.milestone_id` | implementado |
-| Notificações | `Notifier` · Notification Service | `GET /api/notifications` e `POST /api/notifications/:id/read` (criam-se ao submeter, ao decidir, ao atribuir e ao comentar ou mencionar) | `notifications` | implementado (email por SMTP, ou na consola sem SMTP) |
+| UC8 (US8) | `CreateMilestone`, `ListMilestones`, `AssignFeatureToMilestone` · Roadmap & Milestone | `GET`, `POST /api/milestones`, `POST /api/milestones/:id/features`, `DELETE /api/milestones/:id/features/:featureId`, `PUT` e `DELETE /api/milestones/:id` (`UpdateMilestone`, `DeleteMilestone`; só se apaga sem pedidos) | `milestones`, `features.milestone_id` | implementado |
+| Editar pedido (UC10) | `EditFeature`, `ListFeatureVersions` · Feature & Voting | `PUT /api/features/:id` (Customer ou PO; `?confirm=true` para avançar com um título duplicado) e `GET /api/features/:id/versions` | `features`, `feature_versions` | implementado |
+| Notificações | `Notifier` · Notification Service | `GET /api/notifications` e `POST /api/notifications/:id/read` (criam-se ao submeter, ao decidir, ao editar, ao atribuir e ao comentar ou mencionar) | `notifications` | implementado (email por SMTP, ou na consola sem SMTP) |
 
 Notas: o desenho previa `ManageMilestones` e `PATCH /api/features/:id/milestone`; no código o caso de uso ficou dividido em três e a associação parte da milestone. A tabela dos comentários chama-se `comments` (no desenho, `Task_Comments`).
 

@@ -293,7 +293,8 @@ A especificação revista (personas, cenários e histórias) põe a US6 no **Scr
 | `Milestone`, `Roadmap` | `domain/Milestone.js`; tabela `milestones`; `CreateMilestone`, `ListMilestones`, `AssignFeatureToMilestone` | implementado (o `Roadmap` é implícito: há um só) |
 | `Comment` | `domain/Comment.js`; tabela `comments`; `AddComment`, `ListComments` | implementado |
 | `ProductOwner.generateAIPriority`, `reviewFeature` | `PrioritizeBacklogAI`, `ReviewFeature` | implementado |
-| `FeatureRepository` (contrato implícito) | `InMemoryFeatureRepository`, `PostgresFeatureRepository` (mesmos 20 métodos); não existe como ficheiro | implementado |
+| `FeatureRepository` (contrato implícito) | `InMemoryFeatureRepository`, `PostgresFeatureRepository` (mesmos 24 métodos); não existe como ficheiro | implementado |
 | `HeuristicEstimator`, `calculatePriorityScore` | `infrastructure/ai/HeuristicEstimator.js`, `domain/priorityScore.js` | implementado |
 | `Team`, `SprintBacklog`, `Notification`, dependências | `domain/Planning.js` (`createTeam`, `createSprint`, `createNotification`); `AssignFeatureToTeam`, `AddDependency`, `GetRoadmap`, `Notifier`; tabelas `teams`, `team_members`, `sprints`, `feature_dependencies`, `notifications` | implementado (o "SprintBacklog" é o sprint e os pedidos que lhe foram atribuídos) |
+| `FeatureVersion` | tabela `feature_versions`; `EditFeature`, `ListFeatureVersions`; repositório `updateFeature`, `listVersions` | implementado (entra na versão final do diagrama) |
 | `Metrics` | `GetMetrics` (calculado em cada pedido, sem tabela, a partir do histórico de estados) | implementado (as 7 métricas, com filtros por equipa e sprint) |

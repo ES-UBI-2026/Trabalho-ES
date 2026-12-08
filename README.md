@@ -15,10 +15,11 @@ A interface segue o protótipo final (14 ecrãs). A comparação ecrã a ecrã e
 | Criar conta e Entrar | feito (palavra-passe com scrypt, JWT) | feito | sim |
 | US2 Submeter pedido (UC1, M2) | feito (CA1, CA2, CA3; categoria e tags) | feito | sim |
 | M11 Os meus pedidos | feito (estado, motivo da rejeição) | feito | sim |
+| Editar pedidos com versões (R3, UC10) | feito (o autor em análise; a PO menos em concluídos; histórico de versões; aviso a quem votou) | feito ("Editar" e "Histórico de versões") | sim |
 | US5 Votar (UC5, M5) | feito (CA1 a CA4: rejeitados e o próprio pedido não aceitam votos) | feito | sim |
 | US1 Priorizar com IA (UC2, M1) | feito (CA1, CA2, CA3; sugerir, aplicar e fixar a prioridade à mão) | feito | sim |
 | Aprovar ou rejeitar pedidos (R1, passo das atividades) | feito (Product Owner e Scrum Master; o cliente é notificado) | feito (coluna "Ações" do M1) | sim |
-| US8 Milestones (UC8, M8) | feito (CA1, CA2; pedidos Aprovados, Em desenvolvimento ou Concluídos) | feito (arrastar e largar) | sim |
+| US8 Milestones (UC8, M8) | feito (CA1, CA2, CA3; pedidos Aprovados, Em desenvolvimento ou Concluídos; editar e apagar as vazias) | feito (arrastar e largar) | sim |
 | US7 Comentários (UC7, M7) | feito (CA1, CA2: menções com `@`, ligação ao perfil e notificação) | feito (parte do M7) | sim |
 | US6 Dashboard (UC6, M6) | feito (CA1 a CA4: as 7 métricas a partir do histórico de estados, exportar em CSV e PDF, filtros por equipa e sprint) | feito (só o Scrum Master) | sim |
 | US3 Sprint (UC3, M3) | feito (CA1, CA2, CA3: equipas, sprints, capacidade em pontos e atribuição) | feito (só a Product Owner) | sim |
@@ -28,9 +29,9 @@ A interface segue o protótipo final (14 ecrãs). A comparação ecrã a ecrã e
 
 Começar um pedido é a Product Owner atribuí-lo a uma equipa (passa a "Em desenvolvimento"); o developer atribuído conclui-o no detalhe do pedido. São estas datas que dão o Lead Time e o Cycle Time do Dashboard. O pedido aceita um anexo (PNG, JPEG, PDF ou texto, até 2 MB), guardado na base de dados. O Scrum Master também aprova e rejeita pedidos em análise (a ordem do backlog e a atribuição continuam só da Product Owner). A Product Owner também edita e apaga sprints e equipas (só os que não têm pedidos atribuídos), desfaz uma atribuição (o pedido volta a Aprovado), o detalhe do pedido tem história, critérios e ligações, e o Dashboard mostra a carga por equipa. A palavra-passe recupera-se por email (ligação de uso único, válida uma hora). Por fazer: nada dos critérios; o que ficou simplificado está em "Atalhos conscientes", mais abaixo.
 
-**Perfis** (quem cria uma conta fica sempre Cliente; as contas dos outros perfis são as de demonstração): o Cliente submete, vota e vê os seus pedidos, no telemóvel (barra inferior) ou no computador (secções em cima); a Product Owner vê o backlog, sugere e aplica a ordem, fixa prioridades, aprova ou rejeita, gere as milestones e planeia o sprint (equipas e atribuição); o Developer vê o backlog e o Roadmap, comenta, liga as dependências e conclui os pedidos que lhe foram atribuídos; o Scrum Master vê o backlog, aprova ou rejeita, comenta e consulta o Dashboard (a Product Owner também comenta); o Administrador pode tudo e atribui os perfis. Todos os perfis da equipa têm Roadmap e Notificações.
+**Perfis** (quem cria uma conta fica sempre Cliente; as contas dos outros perfis são as de demonstração): o Cliente submete, vota e vê os seus pedidos, no telemóvel (barra inferior) ou no computador (secções em cima); a Product Owner vê o backlog, sugere e aplica a ordem, fixa prioridades, aprova ou rejeita, gere as milestones e planeia o sprint (equipas e atribuição); o Developer vê o backlog (com o filtro "Os meus") e o Roadmap, comenta, liga as dependências e conclui os pedidos que lhe foram atribuídos; o Scrum Master vê o backlog, aprova ou rejeita, comenta e consulta o Dashboard (a Product Owner também comenta); o Administrador pode tudo e atribui os perfis. Todos os perfis da equipa têm Roadmap e Notificações.
 
-**Testes** (a 8/12/2026): backend com 315 testes, 280 sem base de dados e mais 35 que só correm com o PostgreSQL (`TEST_DATABASE_URL`; no CI correm todos); frontend com 185. `npm run lint` passa nas duas pastas. A interface foi percorrida no browser com os quatro perfis e dados de exemplo.
+**Testes** (a 8/12/2026): backend com 332 testes, 294 sem base de dados e mais 38 que só correm com o PostgreSQL (`TEST_DATABASE_URL`; no CI correm todos); frontend com 193. `npm run lint` passa nas duas pastas. A interface foi percorrida no browser com os quatro perfis e dados de exemplo.
 
 ## Estrutura
 
@@ -102,7 +103,7 @@ Ou, com o `TEST_DATABASE_URL` já no `backend/.env`: `npm run test:db` (nenhum t
 - **API só local:** escuta em `127.0.0.1` (`HOST`). Com `HOST` fora desta máquina (ou `NODE_ENV=production`) a API recusa arrancar se `SEED_DEMO_USERS` ou `ENABLE_DEV_TOKENS` estiverem ligados, porque as contas de demonstração incluem um Administrador com a palavra-passe pública do `.env.example` (`src/startupChecks.js`).
 - **IA simulada:** `HeuristicEstimator` dá impacto e esforço fixos por categoria; a fórmula de prioridade é real. Trocar por uma chamada à LLM API.
 - **Títulos duplicados:** comparação por igualdade (sem maiúsculas, acentos e espaços extra).
-- **Milestones:** arrastam-se as funcionalidades entre colunas (ou escolhe-se a funcionalidade e depois a milestone). Não há botão para apagar ou editar uma milestone.
+- **Milestones:** arrastam-se as funcionalidades entre colunas (ou escolhe-se a funcionalidade e depois a milestone). A Product Owner edita o título e a data; só se apaga uma milestone sem funcionalidades.
 - **Produção:** `NODE_ENV=production` (cookie `Secure`, HSTS), `TRUST_PROXY=1` se há um proxy com HTTPS à frente (para o IP certo nos limites) e `FRONTEND_DIST=../frontend/dist` para a API servir a interface compilada (`npm run build` no frontend) no mesmo endereço. O limite de entradas é também por IP (60 em 15 minutos), além do de IP e email.
 - **Lista de pedidos sem paginação:** a lista, as métricas e o Roadmap carregam todos os pedidos; chega para o âmbito do projeto.
 - **Registo:** revela se um email já tem conta; os contadores dos limites perdem-se ao reiniciar a API.

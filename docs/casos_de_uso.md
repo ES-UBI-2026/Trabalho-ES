@@ -26,6 +26,7 @@ Convenções do diagrama:
 | UC7 Comentar Funcionalidade | US7 | C7 | M7 | Software Developer | implementado |
 | UC8 Criar e Gerir Milestones | US8 | C8 | M8 | Product Owner | implementado (arrasta ou escolhe e move) |
 | UC9 Gerir Perfis das Contas | (R2) | — | Administração | Administrador | implementado |
+| UC10 Editar Pedido de Funcionalidade | (R3) | — | M11, M7 | Customer, Product Owner | implementado |
 
 **Regras decididas pela equipa (iguais em todos os documentos e no código):**
 - **Quem aprova e rejeita pedidos:** a Product Owner **e** o Scrum Master (`app.js`, `requireRole(Role.PRODUCT_OWNER, Role.SCRUM_MASTER)`). A ordem do backlog, a atribuição e as milestones continuam só da Product Owner.
@@ -78,7 +79,7 @@ O UC1 corresponde à US2 e o UC2 à US1, porque os casos de uso seguem a ordem d
 | **Dados** | Funcionalidades, relações de dependência entre elas, sprints |
 | **Estímulo** | O developer abre a vista de Roadmap. |
 | **Resposta** | Setas a ligar as funcionalidades dependentes, com destaque para as tarefas que impedem o início do trabalho (US4 CA1). |
-| **Comentários** | **Filtrar por Sprint** (`extend`): mostra só as dependências das tarefas desse sprint (CA2). Implementado. |
+| **Comentários** | **Filtrar por Sprint** (`extend`): mostra só as dependências das tarefas desse sprint (CA2). Implementado. Na lista de pedidos, o developer tem o filtro "Os meus" (ligado por omissão), para consultar os pedidos que lhe foram atribuídos (cenário C4); o detalhe do pedido mostra a equipa, o sprint e o developer atribuídos. |
 
 ## UC5 — Votar em Funcionalidade
 
@@ -118,11 +119,11 @@ O UC1 corresponde à US2 e o UC2 à US1, porque os casos de uso seguem a ordem d
 | | |
 |---|---|
 | **Atores** | Product Owner |
-| **Descrição** | A PO cria uma milestone no Roadmap, com título e data de release, e agrupa nela funcionalidades aprovadas (ou já em desenvolvimento ou concluídas). |
+| **Descrição** | A PO cria uma milestone no Roadmap, com título e data de release, e agrupa nela funcionalidades aprovadas (ou já em desenvolvimento ou concluídas). Também edita o título e a data e apaga uma milestone sem funcionalidades. |
 | **Dados** | Título, data de release, funcionalidades aprovadas, em desenvolvimento ou concluídas |
 | **Estímulo** | A PO guarda a milestone e arrasta funcionalidades para ela. |
 | **Resposta** | A milestone aparece no Roadmap (US8 CA1). |
-| **Comentários** | **Associar Funcionalidades** (`extend`): ao arrastar uma funcionalidade aprovada, fica agrupada na release e a barra de progresso atualiza-se (CA2). Exige pelo menos uma milestone ativa. Implementado: associam-se funcionalidades Aprovadas, Em desenvolvimento ou Concluídas (não as Em análise nem as Rejeitadas); depois de associada, a milestone mantém-se quando o pedido muda de estado. A milestone mostra as suas funcionalidades e o progresso (percentagem de concluídas). A funcionalidade arrasta-se para a coluna da milestone ou, em alternativa, escolhe-se a funcionalidade e depois a milestone de destino (como no ecrã M8 do protótipo). Também se tira uma funcionalidade da milestone. |
+| **Comentários** | **Associar Funcionalidades** (`extend`): ao arrastar uma funcionalidade aprovada, fica agrupada na release e a barra de progresso atualiza-se (CA2). Exige pelo menos uma milestone ativa. Implementado: associam-se funcionalidades Aprovadas, Em desenvolvimento ou Concluídas (não as Em análise nem as Rejeitadas); depois de associada, a milestone mantém-se quando o pedido muda de estado. A milestone mostra as suas funcionalidades e o progresso (percentagem de concluídas). A funcionalidade arrasta-se para a coluna da milestone ou, em alternativa, escolhe-se a funcionalidade e depois a milestone de destino (como no ecrã M8 do protótipo). Também se tira uma funcionalidade da milestone. **Editar e apagar:** o título e a data validam-se como ao criar; só se apaga uma milestone sem funcionalidades associadas (senão o sistema recusa e pede para as retirar primeiro). |
 
 ## UC9 — Gerir Perfis das Contas
 
@@ -134,3 +135,14 @@ O UC1 corresponde à US2 e o UC2 à US1, porque os casos de uso seguem a ordem d
 | **Estímulo** | O Administrador escolhe o perfil de uma conta na área "Administração". |
 | **Resposta** | O perfil muda e vale logo na sessão dessa pessoa. |
 | **Comentários** | Quem cria conta fica sempre Cliente (R2 CA1); só o Administrador muda perfis (`GET /api/admin/users`, `PATCH /api/admin/users/:id/role`). Ninguém muda o próprio perfil, por isso há sempre pelo menos um Administrador. Um developer numa equipa ou com pedidos atribuídos só muda de perfil depois de os libertar. O Administrador pode também fazer todos os outros casos de uso. |
+
+## UC10 — Editar Pedido de Funcionalidade
+
+| | |
+|---|---|
+| **Atores** | Customer, Product Owner (primários); Email Service (secundário) |
+| **Descrição** | Quem submeteu o pedido corrige-o enquanto está em análise; a Product Owner edita-o em qualquer estado, menos depois de concluído. Cada edição guarda a versão anterior. |
+| **Dados** | Título, descrição, categoria e tags (com as mesmas regras do UC1) |
+| **Estímulo** | O Customer carrega em "Editar" em "Os meus pedidos"; a Product Owner, no detalhe do pedido. Altera o formulário já preenchido e guarda. |
+| **Resposta** | O pedido fica com os dados novos e a versão anterior aparece em "Histórico de versões", no detalhe, com quem editou e quando. Quem votou no pedido e quem o submeteu recebem uma notificação. |
+| **Comentários** | **Validar Pedido** (`include`): as mesmas validações do UC1 (título até 100 caracteres, descrição até 500, categoria e tags válidas). **Guardar Versão Anterior** (`include`): título, descrição, categoria, tags, quem editou e quando (tabela `feature_versions`). **Avisar de Pedido Duplicado** (`extend`): se o título novo for igual ao de outro pedido, como no UC1. O Customer só edita os seus pedidos e só em "Em análise"; a PO não edita pedidos concluídos (409); os outros perfis recebem 403. |

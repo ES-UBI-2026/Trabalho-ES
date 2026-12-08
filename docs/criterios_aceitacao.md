@@ -24,6 +24,8 @@ Formato: *Considerando / Se / Então*, como na versão do Sprint 2. O texto mant
 | 16 | **US8 CA2: arrastar e largar; milestone também para pedidos em desenvolvimento ou concluídos** | Já se arrasta no ecrã M8; a associação já não exige o estado Aprovado. |
 | 17 | **Notificações:** confirmação ao submeter e aviso da decisão ao cliente; email real com SMTP | O Notification Service usa o `SmtpEmailSender` (ou o `LogEmailSender`, sem SMTP). |
 | 18 | **R2: o Administrador atribui os perfis** (UC9) | Perfil `ADMIN` e área "Administração". |
+| 19 | **R3 (novo): editar pedidos com histórico de versões** (UC10) | O enunciado pede a edição e o versionamento dos pedidos. |
+| 20 | **US8 CA3 (novo): editar e apagar uma milestone** | Já não era preciso criar outra milestone para corrigir um erro. |
 
 ---
 
@@ -222,6 +224,13 @@ Formato: *Considerando / Se / Então*, como na versão do Sprint 2. O texto mant
 - E a Milestone atualiza a barra de progresso em conformidade
 - *Também se associam funcionalidades Em desenvolvimento ou Concluídas; as Em análise e as Rejeitadas não.*
 
+**CA3 — Editar e apagar uma Milestone** *(novo, implementado)*
+- Considerando que a Product Owner tem uma sessão ativa
+- Se alterar o título ou a data de release de uma Milestone e guardar
+- Então a Milestone fica com os dados novos, validados como ao criar
+- E, se apagar uma Milestone sem funcionalidades, ela deixa de aparecer no Roadmap
+- *Uma Milestone com funcionalidades não se apaga: o sistema recusa (409) e pede para as retirar primeiro.*
+
 ## R1 — Decisão sobre o pedido: Product Owner ou Scrum Master (novo, transversal)
 
 Não tem história própria: faz parte do fluxo "Classificar Estado" do diagrama de atividades. É o que torna possível o "estado Aprovado" da US3 e da US8.
@@ -245,6 +254,39 @@ Não tem história própria: faz parte do fluxo "Classificar Estado" do diagrama
 - Se a Product Owner ou o Scrum Master tentarem decidi-lo outra vez
 - Então o sistema recusa (a API responde 409) e o estado não muda
 - *Só a Product Owner e o Scrum Master decidem (e o Administrador, que pode tudo); o Customer e o developer recebem 403.*
+
+---
+
+## R3 — Edição de pedidos com versões (novo, transversal)
+
+Corresponde ao UC10. O enunciado pede que os pedidos se possam editar e que as versões anteriores fiquem guardadas.
+
+**CA1 — O autor edita enquanto está em análise** *(implementado)*
+- Considerando que o Customer tem uma sessão ativa
+- E submeteu um pedido que está "Em análise"
+- Se carregar em "Editar", alterar o título, a descrição, a categoria ou as tags e guardar
+- Então o pedido fica com os dados novos
+- *Num pedido de outra pessoa recebe 403; num pedido que já saiu de "Em análise", 409.*
+
+**CA2 — A Product Owner edita em qualquer estado, menos concluído** *(implementado)*
+- Considerando que a Product Owner tem uma sessão ativa
+- Se editar um pedido que não está "Concluída"
+- Então o pedido fica com os dados novos
+- *Num pedido concluído o sistema recusa (409).*
+
+**CA3 — A versão anterior fica guardada** *(implementado)*
+- Considerando que um pedido foi editado
+- Se alguém abrir o detalhe do pedido
+- Então vê o "Histórico de versões", com o título, a descrição, a categoria e as tags de cada versão anterior, quem editou e quando
+
+**CA4 — Validação e duplicados** *(implementado)*
+- Considerando que o utilizador edita um pedido
+- Se deixar o título ou a descrição vazios, ou exceder os limites, o sistema não grava e mostra o erro (como na US2 CA2)
+- Se o título novo for igual ao de outro pedido, o sistema avisa e deixa cancelar ou avançar (como na US2 CA3)
+
+**CA5 — Aviso aos interessados** *(implementado)*
+- Considerando que um pedido foi editado
+- Então quem votou nele e quem o submeteu (menos quem editou) recebem uma notificação
 
 ---
 
@@ -289,8 +331,9 @@ Não tem história própria: faz parte do fluxo "Classificar Estado" do diagrama
 | US5 | CA1, CA2, CA3, CA4 | — |
 | US6 | CA1, CA2, CA3, CA4 | — |
 | US7 | CA1, CA2 | — |
-| US8 | CA1, CA2 (com arrastar e largar) | — |
+| US8 | CA1, CA2 (com arrastar e largar), CA3 | — |
 | R1 | CA1, CA2, CA3 | — |
+| R3 | CA1, CA2, CA3, CA4, CA5 | — |
 | R2 | CA1, CA2, CA3, CA4, recuperar a palavra-passe, limitar tentativas, perfis atribuídos pelo Administrador | — |
 
 Atalhos conscientes (não são critérios por cumprir): a IA é uma estimativa fixa por categoria, sem LLM API, e não calcula na submissão (nota da US1); o PDF das métricas é só texto.

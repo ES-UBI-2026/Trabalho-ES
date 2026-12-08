@@ -11,10 +11,14 @@ const SCHEMA_LOCK = 4242001; // identificador arbitrário do bloqueio de arranqu
 export async function initSchema(pool) {
   const sql = await readFile(new URL('./schema.sql', import.meta.url), 'utf8');
   const client = await pool.connect();
+  // Os avisos do esquema (por exemplo, uma chave estrangeira que ficou por criar, I-13) aparecem na consola do arranque.
+  const warn = (msg) => msg.severity === 'WARNING' && console.warn(`PostgreSQL: ${msg.message}`);
+  client.on('notice', warn);
   try {
     await client.query('SELECT pg_advisory_lock($1)', [SCHEMA_LOCK]);
     await client.query(sql);
   } finally {
+    client.off('notice', warn);
     await client.query('SELECT pg_advisory_unlock($1)', [SCHEMA_LOCK]).catch(() => {});
     client.release();
   }

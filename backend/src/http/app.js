@@ -468,6 +468,9 @@ export function createApp({
     if (err instanceof NotFoundError) return res.status(404).json({ error: 'NOT_FOUND' });
     if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'BAD_JSON' });
     if (err.type === 'entity.too.large') return res.status(413).json({ error: 'VALIDATION', fields: { attachment: 'máximo 2 MB' } });
+    // PostgreSQL (I-13): os ids de utilizador são UUID com chave estrangeira para users(id). Um id que não é UUID (22P02)
+    // ou que não é de uma conta (23503) vem de um token sem conta (os de desenvolvimento, "dev-po"): é recusado, não é um 500.
+    if (err.code === '22P02' || err.code === '23503') return res.status(409).json({ error: 'UNKNOWN_USER', message: 'Esta sessão não corresponde a uma conta.' });
     console.error(err);
     res.status(500).json({ error: 'INTERNAL' });
   });

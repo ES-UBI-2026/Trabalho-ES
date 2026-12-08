@@ -7,13 +7,16 @@ import { PostgresCommentRepository } from '../src/infrastructure/postgres/Postgr
 import { createFeatureRequest } from '../src/domain/FeatureRequest.js';
 import { createMilestone } from '../src/domain/Milestone.js';
 import { createComment } from '../src/domain/Comment.js';
+import { createTestUsers, deleteTestUsers } from './postgresTestUsers.js';
 
 // Só corre com uma base de dados real: docker compose up -d e
 // TEST_DATABASE_URL=postgres://roadflow_user:roadflow_password@localhost:5432/roadflow_test
 const url = process.env.TEST_DATABASE_URL;
 const skip = url ? false : 'defina TEST_DATABASE_URL (docker compose up -d)';
 // Dono e prefixo próprios: os ficheiros de teste correm em paralelo e a limpeza de um não pode apagar os dados do outro.
-const OWNER = 'it-test-milestones';
+const TAG = 'it-test-milestones';
+let users = {}; // contas reais (I-13): o autor dos pedidos e os dos comentários
+let OWNER;
 const PREFIX = 'it-test-milestones';
 
 let pool;
@@ -26,6 +29,10 @@ before(async () => {
   if (!url) return;
   pool = createPool(url);
   await initSchema(pool);
+  await deleteTestUsers(pool, TAG); // restos de uma execução interrompida
+  await pool.query('DELETE FROM milestones WHERE title LIKE $1', [`${PREFIX}%`]);
+  users = await createTestUsers(pool, TAG, ['owner', 'sofia', 'tiago']);
+  OWNER = users.owner;
   features = new PostgresFeatureRepository(pool);
   milestones = new PostgresMilestoneRepository(pool);
   comments = new PostgresCommentRepository(pool);
@@ -33,7 +40,7 @@ before(async () => {
 
 after(async () => {
   if (!pool) return;
-  await pool.query('DELETE FROM features WHERE submitter_id = $1', [OWNER]);
+  await deleteTestUsers(pool, TAG); // os pedidos e os comentários vão com as contas
   await pool.query('DELETE FROM milestones WHERE title LIKE $1', [`${PREFIX}%`]);
   await pool.end();
 });
@@ -94,15 +101,15 @@ test('comentários: guarda, ordena por data e separa por funcionalidade', { skip
   const other = newFeature('Outra com comentários');
   await features.add(f);
   await features.add(other);
-  await comments.add(createComment({ featureId: f.id, authorId: 'dev-sofia', text: 'Segundo' }, new Date('2026-11-10T10:05:00Z')));
-  await comments.add(createComment({ featureId: f.id, authorId: 'dev-tiago', text: 'Primeiro' }, new Date('2026-11-10T10:00:00Z')));
-  await comments.add(createComment({ featureId: other.id, authorId: 'dev-tiago', text: 'Noutra' }, new Date('2026-11-10T10:02:00Z')));
+  await comments.add(createComment({ featureId: f.id, authorId: users.sofia, text: 'Segundo' }, new Date('2026-11-10T10:05:00Z')));
+  await comments.add(createComment({ featureId: f.id, authorId: users.tiago, text: 'Primeiro' }, new Date('2026-11-10T10:00:00Z')));
+  await comments.add(createComment({ featureId: other.id, authorId: users.tiago, text: 'Noutra' }, new Date('2026-11-10T10:02:00Z')));
 
   const list = await comments.listByFeature(f.id);
 
   assert.deepEqual(list.map((c) => [c.authorId, c.text]), [
-    ['dev-tiago', 'Primeiro'],
-    ['dev-sofia', 'Segundo'],
+    [users.tiago, 'Primeiro'],
+    [users.sofia, 'Segundo'],
   ]);
 });
 
@@ -110,8 +117,8 @@ test('o comentário guarda as menções com o id e o nome', { skip }, async () =
   const f = createFeatureRequest({ title: 'Menções no Postgres', description: 'Teste', submitterId: OWNER });
   await features.add(f);
   const mentions = [{ id: 'a-user', name: 'Tiago Silva' }];
-  await comments.add(createComment({ featureId: f.id, authorId: 'u1', authorName: 'Sofia', text: 'Vê isto, @Tiago Silva', mentions }, new Date('2026-11-10T10:00:00Z')));
-  await comments.add(createComment({ featureId: f.id, authorId: 'u1', authorName: 'Sofia', text: 'Sem menções' }, new Date('2026-11-10T10:01:00Z')));
+  await comments.add(createComment({ featureId: f.id, authorId: users.sofia, authorName: 'Sofia', text: 'Vê isto, @Tiago Silva', mentions }, new Date('2026-11-10T10:00:00Z')));
+  await comments.add(createComment({ featureId: f.id, authorId: users.sofia, authorName: 'Sofia', text: 'Sem menções' }, new Date('2026-11-10T10:01:00Z')));
 
   // Datas fixas: criados no mesmo milissegundo, a ordem (created_at, id) ficava ao acaso e o teste falhava às vezes.
   const [first, second] = await comments.listByFeature(f.id);

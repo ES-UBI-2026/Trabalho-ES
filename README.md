@@ -31,7 +31,7 @@ Começar um pedido é a Product Owner atribuí-lo a uma equipa (passa a "Em dese
 
 **Perfis** (quem cria uma conta fica sempre Cliente; as contas dos outros perfis são as de demonstração): o Cliente submete, vota e vê os seus pedidos, no telemóvel (barra inferior) ou no computador (secções em cima); a Product Owner vê o backlog, sugere e aplica a ordem, fixa prioridades, aprova ou rejeita, gere as milestones e planeia o sprint (equipas e atribuição); o Developer vê o backlog (com o filtro "Os meus") e o Roadmap, comenta, liga as dependências e conclui os pedidos que lhe foram atribuídos; o Scrum Master vê o backlog, aprova ou rejeita, comenta e consulta o Dashboard (a Product Owner também comenta); o Administrador pode tudo e atribui os perfis. Todos os perfis da equipa têm Roadmap e Notificações.
 
-**Testes** (a 8/12/2026): backend com 339 testes, 296 sem base de dados e mais 43 que só correm com o PostgreSQL (`TEST_DATABASE_URL`; no CI correm todos); frontend com 193. `npm run lint` passa nas duas pastas. A interface foi percorrida no browser com os quatro perfis e dados de exemplo.
+**Testes** (a 8/12/2026): backend com 344 testes, 297 sem base de dados e mais 47 que só correm com o PostgreSQL (`TEST_DATABASE_URL`; no CI correm todos); frontend com 193. `npm run lint` passa nas duas pastas. A interface foi percorrida no browser com os quatro perfis e dados de exemplo.
 
 ## Estrutura
 
@@ -92,6 +92,8 @@ $env:TEST_DATABASE_URL="postgres://roadflow_user:roadflow_password@localhost:543
 
 Ou, com o `TEST_DATABASE_URL` já no `backend/.env`: `npm run test:db` (nenhum teste fica saltado).
 
+**Chaves estrangeiras (I-13):** os ids de utilizador (autor do pedido, developer atribuído, votos, membros das equipas, comentários, ajustes de prioridade, notificações e autor de cada versão) são UUID com chave estrangeira para `users(id)`: a base de dados recusa dados de uma conta que não existe. O passo está no fim do `schema.sql` e corre em cada arranque, numa base nova ou numa que já tinha dados. Se uma coluna tiver valores que não são contas (por exemplo, restos de testes antigos), fica como estava e a API avisa na consola ao arrancar (`PostgreSQL: I-13: ...`); depois de apagar esses dados, o arranque seguinte converte-a.
+
 ## Atalhos conscientes (marcados no código com `shortcut:`)
 
 - **Perfil no registo:** quem cria a conta começa sempre como Cliente; o Administrador atribui os outros perfis.
@@ -109,7 +111,7 @@ Ou, com o `TEST_DATABASE_URL` já no `backend/.env`: `npm run test:db` (nenhum t
 - **Registo:** revela se um email já tem conta; os contadores dos limites perdem-se ao reiniciar a API.
 - **Comentários:** o autor aparece pelo nome da conta. Escrever `@` sugere os nomes da equipa; quem é mencionado recebe uma notificação e o `@Nome` passa a ser uma ligação ao perfil (nome, perfil e equipas). Só se mencionam developers, Product Owners e Scrum Masters.
 - **PDF das métricas:** é feito no próprio browser, só com texto (sem gráficos), para não acrescentar bibliotecas.
-- **Tokens de desenvolvimento** (`GET /api/dev/token`, `ENABLE_DEV_TOKENS`): só para testes, vêm desligados e o servidor recusa arrancar com eles em produção ou com a API exposta na rede.
+- **Tokens de desenvolvimento** (`GET /api/dev/token`, `ENABLE_DEV_TOKENS`): só para testes, vêm desligados e o servidor recusa arrancar com eles em produção ou com a API exposta na rede. Não correspondem a contas: com o PostgreSQL servem para ler, mas escrever (submeter, votar, comentar) dá 409 `UNKNOWN_USER`, porque a base de dados só aceita ids de contas que existem (I-13). Para escrever, entra com uma das contas de demonstração.
 
 ## Origem
 

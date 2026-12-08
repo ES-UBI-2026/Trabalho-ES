@@ -1,7 +1,8 @@
 // Mesma interface do InMemoryTeamRepository.
 const toTeam = (r) => ({ id: r.id, name: r.name, capacityPoints: r.capacity_points, memberIds: r.member_ids ?? [], createdAt: r.created_at });
 // Os membros vêm ordenados pelo id, byte a byte (COLLATE "C"), como o sort() do InMemoryTeamRepository (I-21).
-const SELECT = `SELECT t.*, COALESCE(array_agg(m.user_id ORDER BY m.user_id COLLATE "C") FILTER (WHERE m.user_id IS NOT NULL), '{}') AS member_ids
+// user_id é UUID (I-13): passa a texto para a ordenação e para o array chegar ao JavaScript como uma lista de strings.
+const SELECT = `SELECT t.*, COALESCE(array_agg(m.user_id::text ORDER BY m.user_id::text COLLATE "C") FILTER (WHERE m.user_id IS NOT NULL), '{}') AS member_ids
                 FROM teams t LEFT JOIN team_members m ON m.team_id = t.id`;
 
 export class PostgresTeamRepository {

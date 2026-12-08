@@ -233,7 +233,7 @@ test('a Product Owner abre o Sprint', async () => {
 });
 
 test('US7 CA2: clicar numa menção abre o perfil, e "Voltar" regressa ao pedido', async () => {
-  const feature = { id: 'f1', title: 'Modo escuro', description: 'Tema', status: 'APROVADO', category: 'INTERFACE', tags: [], votes: 0, createdAt: new Date().toISOString() };
+  const feature = { id: 'f1', title: 'Modo escuro', description: 'Tema', status: 'APROVADO', category: 'INTERFACE', tags: [], votes: 0, assigneeId: 'id-SOFTWARE_DEVELOPER', createdAt: new Date().toISOString() };
   const comment = { id: 'c1', featureId: 'f1', authorId: 'u9', authorName: 'Sofia Almeida', text: 'Vê isto, @Tiago Silva', mentions: [{ id: 'u2', name: 'Tiago Silva' }], createdAt: new Date().toISOString() };
   stubApi({
     'POST /api/auth/login': login(user('SOFTWARE_DEVELOPER', 'Ricardo Dev')),

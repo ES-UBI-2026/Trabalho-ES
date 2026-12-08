@@ -147,3 +147,17 @@ CREATE TABLE IF NOT EXISTS password_resets (
   user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   expires_at TIMESTAMPTZ NOT NULL
 );
+
+-- Histórico de versões de cada pedido editado (I-04): guarda o estado anterior antes de aplicar cada edição.
+-- edited_by segue o mesmo tipo TEXT dos restantes ids de utilizador no esquema atual.
+CREATE TABLE IF NOT EXISTS feature_versions (
+  feature_id UUID NOT NULL REFERENCES features(id) ON DELETE CASCADE,
+  version INT NOT NULL,
+  title VARCHAR(100) NOT NULL,
+  description TEXT NOT NULL,
+  category VARCHAR(30) NOT NULL,
+  tags TEXT[] NOT NULL DEFAULT '{}',
+  edited_by TEXT NOT NULL,
+  edited_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (feature_id, version)
+);

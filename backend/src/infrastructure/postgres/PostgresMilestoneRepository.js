@@ -28,4 +28,16 @@ export class PostgresMilestoneRepository {
     const { rows } = await this.pool.query(`${SELECT} WHERE id = $1`, [id]);
     return rows[0] ? toMilestone(rows[0]) : null;
   }
+
+  async update(id, { title, releaseDate }) {
+    const { rows } = await this.pool.query(
+      'UPDATE milestones SET title = $2, release_date = $3 WHERE id = $1 RETURNING id, title, release_date::text AS release_date, created_at',
+      [id, title, releaseDate],
+    );
+    return rows[0] ? toMilestone(rows[0]) : null;
+  }
+
+  async remove(id) {
+    await this.pool.query('DELETE FROM milestones WHERE id = $1', [id]);
+  }
 }

@@ -77,3 +77,43 @@ test('mostra a ligação para o anexo do pedido', async () => {
   const link = await screen.findByRole('link', { name: 'ecra.png' });
   expect(link.getAttribute('href')).toBe('/api/features/f1/attachment');
 });
+
+test('I-04: mostra o botão Editar só em pedidos EM_ANALISE e guarda alterações pelo formulário preenchido', async () => {
+  const user = userEvent.setup();
+  const editFeature = vi.fn().mockResolvedValue({
+    status: 200,
+    body: { id: 'a', title: 'Modo escuro v2', description: 'Tema atualizado', category: 'SECURITY', tags: ['UI'] },
+  });
+  const api = {
+    ...apiWith([
+      feature({ id: 'a', title: 'Modo escuro', description: 'Tema antigo', category: 'INTERFACE', tags: [], status: 'EM_ANALISE' }),
+      feature({ id: 'b', title: 'Já aprovado', status: 'APROVADO' }),
+    ]),
+    editFeature,
+  };
+  render(<MyRequests api={api} now={NOW} />);
+
+  await screen.findByText('Modo escuro');
+  expect(screen.queryByRole('button', { name: 'Editar Já aprovado' })).toBeNull();
+
+  await user.click(screen.getByRole('button', { name: 'Editar Modo escuro' }));
+  const titleInput = screen.getByLabelText('Título');
+  expect(titleInput.value).toBe('Modo escuro');
+  expect(screen.getByLabelText('Descrição').value).toBe('Tema antigo');
+
+  await user.clear(titleInput);
+  await user.type(titleInput, 'Modo escuro v2');
+  await user.clear(screen.getByLabelText('Descrição'));
+  await user.type(screen.getByLabelText('Descrição'), 'Tema atualizado');
+  await user.selectOptions(screen.getByLabelText('Categoria'), 'SECURITY');
+  await user.click(screen.getByLabelText('UI'));
+  await user.click(screen.getByRole('button', { name: 'Guardar alterações' }));
+
+  expect(editFeature).toHaveBeenCalledWith(
+    'a',
+    { title: 'Modo escuro v2', description: 'Tema atualizado', category: 'SECURITY', tags: ['UI'] },
+    { confirm: false },
+  );
+  expect(await screen.findByText('Modo escuro v2')).toBeTruthy();
+  expect(screen.queryByRole('heading', { name: 'Editar pedido' })).toBeNull();
+});

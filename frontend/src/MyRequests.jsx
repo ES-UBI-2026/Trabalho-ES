@@ -1,4 +1,6 @@
+import { useState } from 'react';
 import AttachmentLink from './AttachmentLink.jsx';
+import SubmitFeatureForm from './SubmitFeatureForm.jsx';
 import { STATUS_LABEL } from './labels.js';
 import { timeAgo } from './time.js';
 import { useFeatures, useList } from './useFeatures.js';
@@ -6,10 +8,11 @@ import Loading from './Loading.jsx';
 
 const votesText = (n) => `${n} ${n === 1 ? 'voto' : 'votos'}`;
 
-// M11: os pedidos do próprio utilizador, com o estado, o motivo da rejeição e a release prevista.
+// M11: os pedidos do próprio utilizador, com o estado, o motivo da rejeição, a release prevista e edição em EM_ANALISE (I-04).
 export default function MyRequests({ api, onNew, now = new Date() }) {
-  const { items, error, reload } = useFeatures(api);
+  const { items, setItems, error, reload } = useFeatures(api);
   const milestones = useList(api.listMilestones); // só para dizer "previsto para a Release 1.2"; se falhar, fica sem essa parte
+  const [editing, setEditing] = useState(null);
 
   if (error) {
     return (
@@ -35,6 +38,18 @@ export default function MyRequests({ api, onNew, now = new Date() }) {
   return (
     <section>
       <h2>Os meus pedidos</h2>
+      {editing && (
+        <SubmitFeatureForm
+          key={editing.id}
+          api={api}
+          feature={editing}
+          onCancel={() => setEditing(null)}
+          onSaved={(updated) => {
+            setItems((list) => list.map((x) => (x.id === updated.id ? { ...x, ...updated } : x)));
+            setEditing(null);
+          }}
+        />
+      )}
       {mine.length === 0 ? (
         <div className="state">
           <p>Ainda não submeteu pedidos.</p>
@@ -48,7 +63,14 @@ export default function MyRequests({ api, onNew, now = new Date() }) {
                 <p className="muted">{detail(f)}</p>
                 <AttachmentLink feature={f} />
               </div>
-              <span className={`status status-${f.status}`}>{STATUS_LABEL[f.status] ?? f.status}</span>
+              <div className="actions">
+                {f.status === 'EM_ANALISE' && (
+                  <button type="button" className="small" aria-label={`Editar ${f.title}`} onClick={() => setEditing(f)}>
+                    Editar
+                  </button>
+                )}
+                <span className={`status status-${f.status}`}>{STATUS_LABEL[f.status] ?? f.status}</span>
+              </div>
             </li>
           ))}
         </ul>

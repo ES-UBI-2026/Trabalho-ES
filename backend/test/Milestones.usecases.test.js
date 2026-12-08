@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CreateMilestone } from '../src/usecases/CreateMilestone.js';
+import { DeleteMilestone, UpdateMilestone } from '../src/usecases/ManageMilestones.js';
 import { ListMilestones } from '../src/usecases/ListMilestones.js';
 import { AssignFeatureToMilestone } from '../src/usecases/AssignFeatureToMilestone.js';
 import { SubmitFeature } from '../src/usecases/SubmitFeature.js';
@@ -19,6 +20,8 @@ function setup() {
     features,
     milestones,
     create: new CreateMilestone(milestones),
+    update: new UpdateMilestone(milestones),
+    remove: new DeleteMilestone(milestones, features),
     list: new ListMilestones(milestones, features),
     assign: new AssignFeatureToMilestone(milestones, features),
     pending: (title) => submit.execute({ title, description: 'Descrição', submitterId: 'u1' }),
@@ -131,4 +134,34 @@ test('uma milestone sem funcionalidades tem progresso 0 e a lista vem por data d
 
   assert.deepEqual(result.map((m) => m.title), ['Antes', 'Depois']);
   assert.ok(result.every((m) => m.progress === 0));
+});
+
+test('I-32: editar uma milestone atualiza título e data com validação e exige que exista', async () => {
+  const { create, update, milestones } = setup();
+  const m = await create.execute({ title: 'Release 1.2', releaseDate: '2026-12-15' });
+
+  const edited = await update.execute({ id: m.id, title: ' Release 1.3 ', releaseDate: '2027-01-20' });
+  assert.equal(edited.title, 'Release 1.3');
+  assert.equal(edited.releaseDate, '2027-01-20');
+  assert.equal((await milestones.findById(m.id)).title, 'Release 1.3');
+
+  await assert.rejects(update.execute({ id: m.id, title: '', releaseDate: '2026-02-30' }), ValidationError);
+  await assert.rejects(update.execute({ id: 'nao-existe', title: 'X', releaseDate: '2027-01-01' }), NotFoundError);
+});
+
+test('I-32: apagar uma milestone só funciona se não tiver pedidos associados', async () => {
+  const { create, remove, assign, approved, milestones, features } = setup();
+  const empty = await create.execute({ title: 'Vazia', releaseDate: '2026-12-15' });
+  await remove.execute({ id: empty.id });
+  assert.equal(await milestones.findById(empty.id), null);
+  await assert.rejects(remove.execute({ id: empty.id }), NotFoundError);
+
+  const used = await create.execute({ title: 'Com pedido', releaseDate: '2027-02-01' });
+  const f = await approved('Modo escuro');
+  await assign.execute({ milestoneId: used.id, featureId: f.id });
+  await assert.rejects(remove.execute({ id: used.id }), InvalidStateError);
+
+  await features.setMilestone(f.id, null);
+  await remove.execute({ id: used.id });
+  assert.equal(await milestones.findById(used.id), null);
 });

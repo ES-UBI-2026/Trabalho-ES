@@ -29,12 +29,12 @@ test('mostra a descrição, o painel de detalhes e os comentários com o nome do
   expect(await panel.findByText('Release 1.2')).toBeTruthy();
 });
 
-test('sem milestone, estimativa ou tags o painel mostra "—" e não mostra as tags', async () => {
+test('sem milestone, estimativa, atribuição ou tags o painel mostra "—" e não mostra as tags', async () => {
   const bare = { ...feature, tags: [], effort: null, milestoneId: null };
   render(<FeatureComments api={apiWith([])} feature={bare} onBack={() => {}} />);
 
   const panel = within(screen.getByLabelText('Detalhes'));
-  expect((await panel.findAllByText('—')).length).toBe(3); // estimativa, milestone e dependências
+  expect((await panel.findAllByText('—')).length).toBe(6); // estimativa, milestone, equipa, sprint, developer e dependências
   expect(panel.queryByText('Tags')).toBeNull();
 });
 
@@ -322,4 +322,71 @@ test('sem permissão, ou num pedido já em desenvolvimento, o impacto e a estima
   render(<FeatureComments api={apiWith([])} feature={feature} onBack={() => {}} />);
   expect(await screen.findByText('Alto')).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Guardar estimativa' })).toBeNull();
+});
+
+test('I-04: no detalhe, quem pode editar altera o pedido e vê o histórico de versões anteriores', async () => {
+  const user = userEvent.setup();
+  const edited = { ...feature, title: 'Modo noturno', description: 'Tema escuro revisto', category: 'SECURITY', tags: ['UI', 'MOBILE'] };
+  const listVersions = vi
+    .fn()
+    .mockResolvedValueOnce({ status: 200, body: [] })
+    .mockResolvedValueOnce({
+      status: 200,
+      body: [
+        {
+          featureId: 'f1',
+          version: 1,
+          title: 'Modo escuro',
+          description: 'Tema escuro para uso noturno',
+          category: 'INTERFACE',
+          tags: ['UI'],
+          editedBy: 'sofia',
+          editedByName: 'Sofia Almeida',
+          editedAt: new Date().toISOString(),
+        },
+      ],
+    });
+  const editFeature = vi.fn().mockResolvedValue({ status: 200, body: edited });
+  const onChange = vi.fn();
+  render(<FeatureComments api={apiWith([], { editFeature, listVersions })} feature={feature} canEditFeature onChange={onChange} onBack={() => {}} />);
+
+  await user.click(await screen.findByRole('button', { name: 'Editar' }));
+  expect(screen.getByLabelText('Título').value).toBe('Modo escuro');
+  await user.clear(screen.getByLabelText('Título'));
+  await user.type(screen.getByLabelText('Título'), 'Modo noturno');
+  await user.click(screen.getByRole('button', { name: 'Guardar alterações' }));
+
+  expect(editFeature).toHaveBeenCalledWith(
+    'f1',
+    { title: 'Modo noturno', description: 'Tema escuro para uso noturno', category: 'INTERFACE', tags: ['UI'] },
+    { confirm: false },
+  );
+  expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ id: 'f1', title: 'Modo noturno' }));
+  expect(await screen.findByRole('heading', { name: 'Histórico de versões' })).toBeTruthy();
+  expect(screen.getByText('v1 · Modo escuro')).toBeTruthy();
+  expect(screen.getByText(/Sofia Almeida/)).toBeTruthy();
+});
+
+test('I-04: num pedido concluído ou sem permissão não aparece o botão Editar', async () => {
+  const { rerender } = render(<FeatureComments api={apiWith([])} feature={feature} onBack={() => {}} />);
+  await screen.findByText('Ainda não há comentários.');
+  expect(screen.queryByRole('button', { name: 'Editar' })).toBeNull();
+
+  rerender(<FeatureComments api={apiWith([])} feature={{ ...feature, status: 'CONCLUIDA' }} canEditFeature onBack={() => {}} />);
+  expect(screen.queryByRole('button', { name: 'Editar' })).toBeNull();
+});
+
+test('I-30: o painel de detalhes mostra a equipa, o sprint e o developer atribuídos', async () => {
+  const assigned = { ...feature, status: 'EM_DESENVOLVIMENTO', teamId: 't1', sprintId: 's1', assigneeId: 'u2' };
+  const api = apiWith([], {
+    listTeams: vi.fn().mockResolvedValue({ status: 200, body: [{ id: 't1', name: 'Equipa Alfa' }] }),
+    listSprints: vi.fn().mockResolvedValue({ status: 200, body: [{ id: 's1', name: 'Sprint 5' }] }),
+    listPeople: vi.fn().mockResolvedValue({ status: 200, body: [person('u2', 'Tiago Silva')] }),
+  });
+  render(<FeatureComments api={api} feature={assigned} onBack={() => {}} />);
+
+  const panel = within(screen.getByLabelText('Detalhes'));
+  expect(await panel.findByText('Equipa Alfa')).toBeTruthy();
+  expect(await panel.findByText('Sprint 5')).toBeTruthy();
+  expect(await panel.findByText('Tiago Silva')).toBeTruthy();
 });

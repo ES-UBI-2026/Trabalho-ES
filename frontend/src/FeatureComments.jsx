@@ -1,12 +1,16 @@
 import { useCallback, useState } from 'react';
 import AttachmentLink from './AttachmentLink.jsx';
 import FeatureDetails from './FeatureDetails.jsx';
+import SubmitFeatureForm from './SubmitFeatureForm.jsx';
 import { CATEGORY_LABEL, ROLE_TITLE, STATUS_LABEL, TAG_LABEL, impactLevel, points } from './labels.js';
 import { timeAgo } from './time.js';
 import { useList } from './useFeatures.js';
 
 const NO_MILESTONES = () => Promise.resolve({ status: 200, body: [] });
 const NO_PEOPLE = () => Promise.resolve({ status: 200, body: [] });
+const NO_VERSIONS = () => Promise.resolve({ status: 200, body: [] });
+const NO_TEAMS = () => Promise.resolve({ status: 200, body: [] });
+const NO_SPRINTS = () => Promise.resolve({ status: 200, body: [] });
 const fold = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -113,12 +117,28 @@ function EstimateEditor({ api, feature, onChange }) {
   );
 }
 
-export default function FeatureComments({ api, feature, onBack, backLabel = 'Backlog', canAdvance = false, canLink = false, canEstimate = false, onChange, onOpenProfile }) {
+export default function FeatureComments({
+  api,
+  feature,
+  onBack,
+  backLabel = 'Backlog',
+  canAdvance = false,
+  canLink = false,
+  canEstimate = false,
+  canEditFeature = false,
+  onChange,
+  onOpenProfile,
+}) {
   const fetchComments = useCallback(() => api.listComments(feature.id), [api, feature.id]);
   const { items, error, reload } = useList(fetchComments);
+  const fetchVersions = useCallback(() => (api.listVersions ? api.listVersions(feature.id) : NO_VERSIONS()), [api, feature.id]);
+  const versions = useList(fetchVersions);
   const milestones = useList(api.listMilestones ?? NO_MILESTONES); // só para o nome da milestone; se falhar, mostra "—"
+  const teams = useList(api.listTeams ?? NO_TEAMS); // I-30: equipa atribuída
+  const sprints = useList(api.listSprints ?? NO_SPRINTS); // I-30: sprint atribuído
   const roadmap = useList(api.getRoadmap ?? NO_ROADMAP); // dependências (US4): "Depende de"
-  const people = useList(api.listPeople ?? NO_PEOPLE); // nomes para sugerir quando se escreve "@"
+  const people = useList(api.listPeople ?? NO_PEOPLE); // nomes para "@" nos comentários e developer atribuído (I-30)
+  const [editingFeature, setEditingFeature] = useState(false);
   const [linkTarget, setLinkTarget] = useState('');
   const [linkProblem, setLinkProblem] = useState(null);
   const [text, setText] = useState('');
@@ -161,6 +181,9 @@ export default function FeatureComments({ api, feature, onBack, backLabel = 'Bac
   }
 
   const milestone = (milestones.items ?? []).find((m) => m.id === feature.milestoneId);
+  const team = (teams.items ?? []).find((t) => t.id === feature.teamId);
+  const sprint = (sprints.items ?? []).find((s) => s.id === feature.sprintId);
+  const assignee = (people.items ?? []).find((p) => p.id === feature.assigneeId);
 
   // Quem está a escrever "@Ti…" no fim do texto vê os nomes da equipa que começam assim.
   const typing = /(^|\s)@([\p{L}\p{N}]*(?: [\p{L}\p{N}]*)?)$/u.exec(text);
@@ -199,10 +222,57 @@ export default function FeatureComments({ api, feature, onBack, backLabel = 'Bac
       </p>
       <div className="detail">
         <div>
-          <h2>{feature.title}</h2>
-          <p>{feature.description}</p>
+          {editingFeature ? (
+            <SubmitFeatureForm
+              key={feature.id}
+              api={api}
+              feature={feature}
+              onCancel={() => setEditingFeature(false)}
+              onSaved={(updated) => {
+                onChange?.({ ...feature, ...updated });
+                setEditingFeature(false);
+                versions.reload();
+              }}
+            />
+          ) : (
+            <>
+              <div className="row between">
+                <h2>{feature.title}</h2>
+                {canEditFeature && feature.status !== 'CONCLUIDA' && (
+                  <button type="button" className="small" onClick={() => setEditingFeature(true)}>
+                    Editar
+                  </button>
+                )}
+              </div>
+              <p>{feature.description}</p>
+            </>
+          )}
           <AttachmentLink feature={feature} />
           <FeatureDetails api={api} feature={feature} canEdit={canLink} onChange={onChange} />
+
+          {versions.items?.length > 0 && (
+            <section className="versions" aria-label="Histórico de versões">
+              <h3>Histórico de versões</h3>
+              <ul className="comments">
+                {[...versions.items].reverse().map((v) => (
+                  <li key={v.version} className="comment">
+                    <div className="meta">
+                      <strong>
+                        v{v.version} · {v.title}
+                      </strong>
+                      <span>
+                        {v.editedByName ?? v.editedBy} · {timeAgo(v.editedAt)}
+                      </span>
+                    </div>
+                    <p>{v.description}</p>
+                    <p className="muted">
+                      {[CATEGORY_LABEL[v.category] ?? v.category, ...(v.tags ?? []).map((t) => TAG_LABEL[t] ?? t)].join(' · ')}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )}
 
           <h3>Comentários</h3>
           {error && (
@@ -301,6 +371,12 @@ export default function FeatureComments({ api, feature, onBack, backLabel = 'Bac
             )}
             <dt>Milestone</dt>
             <dd>{milestone?.title ?? '—'}</dd>
+            <dt>Equipa</dt>
+            <dd>{team?.name ?? '—'}</dd>
+            <dt>Sprint</dt>
+            <dd>{sprint?.name ?? '—'}</dd>
+            <dt>Developer</dt>
+            <dd>{assignee?.name ?? '—'}</dd>
             <dt>Depende de</dt>
             <dd>
               {dependsOn.length === 0 ? (

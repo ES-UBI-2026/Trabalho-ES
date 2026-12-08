@@ -94,3 +94,49 @@ test('tirar um pedido da milestone: só a PO, e só se ele estiver nessa milesto
     app.close();
   }
 });
+
+test('I-32: editar e apagar milestones: só a PO, valida campos e bloqueia remoção quando há pedidos', async () => {
+  const localApp = await startApp();
+  try {
+    const poTk = token(Role.PRODUCT_OWNER, 'sofia');
+    const custTk = token(Role.CUSTOMER, 'helena');
+    const devTk = token(Role.SOFTWARE_DEVELOPER, 'tiago');
+
+    const m = await (await localApp.call('POST', '/api/milestones', { tk: poTk, body: { title: 'Release 1.2', releaseDate: '2026-12-15' } })).json();
+
+    // Autenticação e permissões
+    assert.equal((await localApp.call('PUT', `/api/milestones/${m.id}`, { body: { title: 'X', releaseDate: '2027-01-01' } })).status, 401);
+    assert.equal((await localApp.call('DELETE', `/api/milestones/${m.id}`)).status, 401);
+    for (const tk of [custTk, devTk]) {
+      assert.equal((await localApp.call('PUT', `/api/milestones/${m.id}`, { tk, body: { title: 'X', releaseDate: '2027-01-01' } })).status, 403);
+      assert.equal((await localApp.call('DELETE', `/api/milestones/${m.id}`, { tk })).status, 403);
+    }
+
+    // Edição válida, validação e 404
+    const updatedRes = await localApp.call('PUT', `/api/milestones/${m.id}`, { tk: poTk, body: { title: ' Release 1.3 ', releaseDate: '2027-01-20' } });
+    assert.equal(updatedRes.status, 200);
+    const updated = await updatedRes.json();
+    assert.equal(updated.title, 'Release 1.3');
+    assert.equal(updated.releaseDate, '2027-01-20');
+
+    const bad = await localApp.call('PUT', `/api/milestones/${m.id}`, { tk: poTk, body: { title: '', releaseDate: 'invalida' } });
+    assert.equal(bad.status, 400);
+    assert.deepEqual(Object.keys((await bad.json()).fields).sort(), ['releaseDate', 'title']);
+    assert.equal((await localApp.call('PUT', '/api/milestones/nao-e-uuid', { tk: poTk, body: { title: 'A', releaseDate: '2027-01-01' } })).status, 404);
+
+    // Apagar com pedido associado dá 409; depois de retirar o pedido dá 204
+    const f = await (await localApp.call('POST', '/api/features', { tk: custTk, body: { title: 'Feature da release', description: 'D' } })).json();
+    await localApp.call('PATCH', `/api/features/${f.id}/status`, { tk: poTk, body: { status: 'APROVADO' } });
+    await localApp.call('POST', `/api/milestones/${m.id}/features`, { tk: poTk, body: { featureId: f.id } });
+
+    const refused = await localApp.call('DELETE', `/api/milestones/${m.id}`, { tk: poTk });
+    assert.equal(refused.status, 409);
+    assert.equal((await refused.json()).error, 'INVALID_STATE');
+
+    await localApp.call('DELETE', `/api/milestones/${m.id}/features/${f.id}`, { tk: poTk });
+    assert.equal((await localApp.call('DELETE', `/api/milestones/${m.id}`, { tk: poTk })).status, 204);
+    assert.equal((await localApp.call('DELETE', `/api/milestones/${m.id}`, { tk: poTk })).status, 404);
+  } finally {
+    localApp.close();
+  }
+});

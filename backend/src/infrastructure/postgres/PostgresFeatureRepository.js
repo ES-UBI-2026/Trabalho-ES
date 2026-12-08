@@ -120,6 +120,46 @@ export class PostgresFeatureRepository {
     await this.pool.query("UPDATE features SET story = $2, criteria = $3, links = $4 WHERE id = $1", [id, story, criteria, links]);
   }
 
+  // I-04: guarda a versão anterior e aplica as alterações numa única transação.
+  async updateFeature(id, { title, description, category, tags }, editedBy) {
+    return this.#inTransaction(async (client) => {
+      const { rows } = await client.query('SELECT * FROM features WHERE id = $1 FOR UPDATE', [id]);
+      if (!rows[0]) return null;
+      const current = rows[0];
+      const { rows: ver } = await client.query(
+        'SELECT COALESCE(MAX(version), 0)::int + 1 AS next FROM feature_versions WHERE feature_id = $1',
+        [id],
+      );
+      await client.query(
+        `INSERT INTO feature_versions (feature_id, version, title, description, category, tags, edited_by)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [id, ver[0].next, current.title, current.description, current.category, current.tags ?? [], editedBy],
+      );
+      const { rows: updated } = await client.query(
+        'UPDATE features SET title = $2, description = $3, category = $4, tags = $5 WHERE id = $1 RETURNING *',
+        [id, title, description, category, tags],
+      );
+      return toFeature(updated[0]);
+    });
+  }
+
+  async listVersions(id) {
+    const { rows } = await this.pool.query(
+      'SELECT feature_id, version, title, description, category, tags, edited_by, edited_at FROM feature_versions WHERE feature_id = $1 ORDER BY version',
+      [id],
+    );
+    return rows.map((r) => ({
+      featureId: r.feature_id,
+      version: r.version,
+      title: r.title,
+      description: r.description,
+      category: r.category,
+      tags: r.tags ?? [],
+      editedBy: r.edited_by,
+      editedAt: r.edited_at,
+    }));
+  }
+
   // US4: dependências entre pedidos ("featureId depende de dependsOnId").
   async listDependencies() {
     const { rows } = await this.pool.query('SELECT feature_id, depends_on_id FROM feature_dependencies');
@@ -205,5 +245,10 @@ export class PostgresFeatureRepository {
   async votedFeatureIds(userId) {
     const { rows } = await this.pool.query('SELECT feature_id FROM votes WHERE user_id = $1', [userId]);
     return new Set(rows.map((r) => r.feature_id));
+  }
+
+  async listVoterIds(featureId) {
+    const { rows } = await this.pool.query('SELECT user_id FROM votes WHERE feature_id = $1 ORDER BY user_id', [featureId]);
+    return rows.map((r) => r.user_id);
   }
 }

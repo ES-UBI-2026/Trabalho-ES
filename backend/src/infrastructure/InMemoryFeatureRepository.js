@@ -5,6 +5,7 @@ export class InMemoryFeatureRepository {
   #adjustments = [];
   #dependencies = []; // { featureId, dependsOnId }
   #transitions = []; // histórico de estados, como a tabela state_transition_logs do Postgres
+  #versions = []; // histórico de edições, como a tabela feature_versions do Postgres
 
   #log(featureId, fromState, toState, changedAt = new Date()) {
     this.#transitions.push({ featureId, fromState, toState, changedAt });
@@ -61,6 +62,32 @@ export class InMemoryFeatureRepository {
   async setDetails(id, { story, criteria, links }) {
     const f = this.#features.get(id);
     if (f) Object.assign(f, { story, criteria, links });
+  }
+
+  // I-04: guarda a versão anterior do pedido e aplica as alterações de título, descrição, categoria e tags.
+  async updateFeature(id, { title, description, category, tags }, editedBy) {
+    const f = this.#features.get(id);
+    if (!f) return null;
+    const version = this.#versions.filter((v) => v.featureId === id).length + 1;
+    this.#versions.push({
+      featureId: id,
+      version,
+      title: f.title,
+      description: f.description,
+      category: f.category,
+      tags: [...(f.tags ?? [])],
+      editedBy,
+      editedAt: new Date(),
+    });
+    Object.assign(f, { title, description, category, tags: [...tags] });
+    return { ...f, tags: [...f.tags] };
+  }
+
+  async listVersions(id) {
+    return this.#versions
+      .filter((v) => v.featureId === id)
+      .sort((a, b) => a.version - b.version)
+      .map((v) => ({ ...v, tags: [...v.tags] }));
   }
 
   // US4: dependências entre pedidos ("featureId depende de dependsOnId").
@@ -128,5 +155,9 @@ export class InMemoryFeatureRepository {
 
   async votedFeatureIds(userId) {
     return new Set([...this.#votes].filter(([, users]) => users.has(userId)).map(([id]) => id));
+  }
+
+  async listVoterIds(featureId) {
+    return [...(this.#votes.get(featureId) ?? [])];
   }
 }

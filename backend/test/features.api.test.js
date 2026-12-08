@@ -116,3 +116,86 @@ test('o Cliente não vê pedidos rejeitados de outros, nem o motivo, nem dados i
     app.close();
   }
 });
+
+test('I-04: PUT /api/features/:id e GET /api/features/:id/versions (regras, validação, duplicados e histórico)', async () => {
+  const app = await startApp();
+  try {
+    const helena = token(Role.CUSTOMER, 'helena');
+    const rui = token(Role.CUSTOMER, 'rui');
+    const po = token(Role.PRODUCT_OWNER, 'sofia');
+    const dev = token(Role.SOFTWARE_DEVELOPER, 'tiago');
+
+    const created = await (
+      await app.call('POST', '/api/features', {
+        tk: helena,
+        body: { title: 'Modo escuro original', description: 'Tema escuro', category: 'INTERFACE', tags: ['UI'] },
+      })
+    ).json();
+    const other = await (
+      await app.call('POST', '/api/features', {
+        tk: rui,
+        body: { title: 'Outro pedido existente', description: 'Outra descrição' },
+      })
+    ).json();
+
+    // Sem token -> 401; perfil sem permissão -> 403; outro cliente -> 403; id inválido -> 404
+    assert.equal((await app.call('PUT', `/api/features/${created.id}`, { body: { title: 'X', description: 'Y' } })).status, 401);
+    assert.equal((await app.call('GET', `/api/features/${created.id}/versions`)).status, 401);
+    assert.equal((await app.call('PUT', `/api/features/${created.id}`, { tk: dev, body: { title: 'X', description: 'Y' } })).status, 403);
+    assert.equal((await app.call('PUT', `/api/features/${created.id}`, { tk: rui, body: { title: 'X', description: 'Y' } })).status, 403);
+    assert.equal((await app.call('PUT', '/api/features/nao-e-uuid', { tk: po, body: { title: 'X', description: 'Y' } })).status, 404);
+    assert.equal((await app.call('GET', '/api/features/nao-e-uuid/versions', { tk: po })).status, 404);
+
+    // Validação -> 400
+    const bad = await app.call('PUT', `/api/features/${created.id}`, { tk: helena, body: { title: '', description: '' } });
+    assert.equal(bad.status, 400);
+    assert.deepEqual((await bad.json()).fields, { title: 'obrigatório', description: 'obrigatório' });
+
+    // Duplicado -> 409 e ?confirm=true avança
+    const dup = await app.call('PUT', `/api/features/${created.id}`, {
+      tk: helena,
+      body: { title: other.title, description: 'Tema escuro atualizado' },
+    });
+    assert.equal(dup.status, 409);
+    assert.equal((await dup.json()).error, 'DUPLICATE');
+
+    // Edição válida pela autora em EM_ANALISE -> 200
+    const editedByAuthor = await app.call('PUT', `/api/features/${created.id}`, {
+      tk: helena,
+      body: { title: 'Modo noturno', description: 'Tema escuro melhorado', category: 'SECURITY', tags: ['UI', 'ACCESSIBILITY'] },
+    });
+    assert.equal(editedByAuthor.status, 200);
+    const afterAuthor = await editedByAuthor.json();
+    assert.equal(afterAuthor.title, 'Modo noturno');
+    assert.equal(afterAuthor.category, 'SECURITY');
+    assert.deepEqual(afterAuthor.tags, ['UI', 'ACCESSIBILITY']);
+
+    // Depois de aprovado, autora recebe 409; PO continua a poder editar
+    await app.call('PATCH', `/api/features/${created.id}/status`, { tk: po, body: { status: 'APROVADO' } });
+    assert.equal((await app.call('PUT', `/api/features/${created.id}`, { tk: helena, body: { title: 'Tarde demais', description: 'D' } })).status, 409);
+
+    const editedByPo = await app.call('PUT', `/api/features/${created.id}?confirm=true`, {
+      tk: po,
+      body: { title: other.title, description: 'Ajustado pela PO', category: 'INTERFACE', tags: [] },
+    });
+    assert.equal(editedByPo.status, 200);
+
+    // Histórico devolve as duas versões anteriores pela ordem
+    const versionsRes = await app.call('GET', `/api/features/${created.id}/versions`, { tk: dev });
+    assert.equal(versionsRes.status, 200);
+    const versions = await versionsRes.json();
+    assert.deepEqual(
+      versions.map((v) => [v.version, v.title, v.editedBy]),
+      [
+        [1, 'Modo escuro original', 'helena'],
+        [2, 'Modo noturno', 'sofia'],
+      ],
+    );
+
+    // Concluído: nem a PO pode editar
+    await app.featureRepository.updateStatus(created.id, 'CONCLUIDA');
+    assert.equal((await app.call('PUT', `/api/features/${created.id}`, { tk: po, body: { title: 'Fim', description: 'D' } })).status, 409);
+  } finally {
+    app.close();
+  }
+});

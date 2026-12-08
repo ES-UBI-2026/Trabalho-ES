@@ -11,17 +11,18 @@ const LABEL = { title: 'Título', description: 'Descrição', category: 'Categor
 const fieldMessage = (field, serverMessage) =>
   serverMessage === 'obrigatório' ? REQUIRED[field] : `${LABEL[field]}: ${serverMessage}.`;
 
-// UC1 / US2 (M2): formulário curto para o Customer submeter um pedido, com categoria e tags.
-export default function SubmitFeatureForm({ api, onViewMine }) {
-  const [category, setCategory] = useState('INTERFACE');
-  const [tags, setTags] = useState([]);
-  const [title, setTitle] = useState('');
-  const [description, setDescription] = useState('');
+// UC1 / US2 (M2) e I-04: formulário para submeter um pedido novo ou editar um existente (com feature preenchida).
+export default function SubmitFeatureForm({ api, onViewMine, feature = null, onSaved, onCancel }) {
+  const editing = Boolean(feature);
+  const [category, setCategory] = useState(feature?.category ?? 'INTERFACE');
+  const [tags, setTags] = useState(feature?.tags ?? []);
+  const [title, setTitle] = useState(feature?.title ?? '');
+  const [description, setDescription] = useState(feature?.description ?? '');
   const [sending, setSending] = useState(false);
   const [sent, setSent] = useState(false);
   const [errors, setErrors] = useState({});
   const [duplicates, setDuplicates] = useState(null);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState(null);
   const [file, setFile] = useState(null);
   const [fileKey, setFileKey] = useState(0);
 
@@ -43,32 +44,41 @@ export default function SubmitFeatureForm({ api, onViewMine }) {
   async function submit(confirm = false) {
     setSending(true);
     setSent(false);
-    setFailed(false);
+    setFailed(null);
     setErrors({});
     setDuplicates(null);
     try {
-      const attachment = file ? await toAttachment(file) : undefined;
-      const { status, body } = await api.submitFeature({ title, description, category, tags, attachment }, { confirm });
-      if (status === 201) {
+      const payload = { title, description, category, tags };
+      if (!editing && file) payload.attachment = await toAttachment(file);
+      const { status, body } = editing
+        ? await api.editFeature(feature.id, payload, { confirm })
+        : await api.submitFeature(payload, { confirm });
+      if (!editing && status === 201) {
         setSent(true); // US2 CA1
         setTitle('');
         setDescription('');
         setTags([]);
         setFile(null);
         setFileKey((k) => k + 1); // limpa o campo do ficheiro
+      } else if (editing && status === 200) {
+        onSaved?.(body);
       } else if ((status === 400 || status === 413) && body?.fields) {
         setErrors(body.fields); // US2 CA2
       } else if (status === 409 && body?.duplicates) {
         setDuplicates(body.duplicates); // US2 CA3
+      } else if (editing && (status === 403 || status === 409) && body?.message) {
+        setFailed(body.message);
       } else {
-        setFailed(true);
+        setFailed(editing ? 'Não foi possível guardar as alterações. Tente novamente.' : 'Não foi possível enviar o pedido. Tente novamente.');
       }
     } catch {
-      setFailed(true);
+      setFailed(editing ? 'Não foi possível guardar as alterações. Tente novamente.' : 'Não foi possível enviar o pedido. Tente novamente.');
     } finally {
       setSending(false);
     }
   }
+
+  const Heading = editing ? 'h3' : 'h2';
 
   return (
     <form
@@ -78,7 +88,7 @@ export default function SubmitFeatureForm({ api, onViewMine }) {
         submit(false);
       }}
     >
-      <h2>Novo pedido</h2>
+      <Heading>{editing ? 'Editar pedido' : 'Novo pedido'}</Heading>
 
       <div className="field">
         <label htmlFor="title">Título</label>
@@ -141,24 +151,26 @@ export default function SubmitFeatureForm({ api, onViewMine }) {
         </div>
       </fieldset>
 
-      <div className="field">
-        <label htmlFor="attachment">Anexo (opcional: PNG, JPEG, PDF ou texto, até 2 MB)</label>
-        <Input
-          key={fileKey}
-          id="attachment"
-          type="file"
-          accept={ACCEPT}
-          aria-invalid={Boolean(errors.attachment)}
-          aria-describedby={errors.attachment ? 'attachment-error' : undefined}
-          className="h-auto cursor-pointer border-dashed bg-muted/40 py-2.5 text-muted-foreground hover:bg-muted file:mr-3 file:h-8 file:rounded-md file:border file:border-input file:bg-background file:px-3 file:text-sm file:font-medium file:text-foreground"
-          onChange={pickFile}
-        />
-        {errors.attachment && (
-          <p id="attachment-error" className="error" role="alert">
-            {errors.attachment.startsWith('Anexo') ? errors.attachment : `Anexo: ${errors.attachment}.`}
-          </p>
-        )}
-      </div>
+      {!editing && (
+        <div className="field">
+          <label htmlFor="attachment">Anexo (opcional: PNG, JPEG, PDF ou texto, até 2 MB)</label>
+          <Input
+            key={fileKey}
+            id="attachment"
+            type="file"
+            accept={ACCEPT}
+            aria-invalid={Boolean(errors.attachment)}
+            aria-describedby={errors.attachment ? 'attachment-error' : undefined}
+            className="h-auto cursor-pointer border-dashed bg-muted/40 py-2.5 text-muted-foreground hover:bg-muted file:mr-3 file:h-8 file:rounded-md file:border file:border-input file:bg-background file:px-3 file:text-sm file:font-medium file:text-foreground"
+            onChange={pickFile}
+          />
+          {errors.attachment && (
+            <p id="attachment-error" className="error" role="alert">
+              {errors.attachment.startsWith('Anexo') ? errors.attachment : `Anexo: ${errors.attachment}.`}
+            </p>
+          )}
+        </div>
+      )}
 
       {duplicates && (
         <div className="notice" role="alert">
@@ -173,7 +185,7 @@ export default function SubmitFeatureForm({ api, onViewMine }) {
               Cancelar
             </button>
             <button type="button" disabled={sending} onClick={() => submit(true)}>
-              Submeter na mesma
+              {editing ? 'Guardar na mesma' : 'Submeter na mesma'}
             </button>
           </div>
         </div>
@@ -191,13 +203,20 @@ export default function SubmitFeatureForm({ api, onViewMine }) {
       )}
       {failed && (
         <p className="error" role="alert">
-          Não foi possível enviar o pedido. Tente novamente.
+          {failed}
         </p>
       )}
 
-      <button type="submit" className="primary" disabled={sending}>
-        {sending ? 'A enviar…' : 'Submeter'}
-      </button>
+      <div className="row">
+        {editing && onCancel && (
+          <button type="button" onClick={onCancel}>
+            Cancelar
+          </button>
+        )}
+        <button type="submit" className="primary" disabled={sending}>
+          {sending ? (editing ? 'A guardar…' : 'A enviar…') : editing ? 'Guardar alterações' : 'Submeter'}
+        </button>
+      </div>
     </form>
   );
 }

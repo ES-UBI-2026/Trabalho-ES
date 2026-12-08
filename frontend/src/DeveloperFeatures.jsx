@@ -1,10 +1,12 @@
+import { useState } from 'react';
 import { STATUS_LABEL, matchesQuery } from './labels.js';
 import { useFeatures } from './useFeatures.js';
 import Loading from './Loading.jsx';
 
-// Backlog do developer e do Scrum Master: veem os pedidos e abrem o detalhe, onde comentam (UC7 / US7).
-export default function DeveloperFeatures({ api, query = '', onQuery, onOpen }) {
+// Backlog do developer: começa filtrado pelos seus pedidos ("Os meus", I-29 / C4) e deixa ver todos.
+export default function DeveloperFeatures({ api, user = null, query = '', onQuery, onOpen }) {
   const { items, error, reload } = useFeatures(api);
+  const [onlyMine, setOnlyMine] = useState(Boolean(user));
 
   if (error) {
     return (
@@ -18,21 +20,43 @@ export default function DeveloperFeatures({ api, query = '', onQuery, onOpen }) 
   }
   if (items === null) return <Loading label="A carregar funcionalidades…" />;
 
-  const visible = items.filter((f) => matchesQuery(f, query));
+  const scoped = onlyMine && user ? items.filter((f) => f.assigneeId === user.id) : items;
+  const visible = scoped.filter((f) => matchesQuery(f, query));
   return (
     <section>
       <h2>Backlog</h2>
+      {user && (
+        <div className="tabs" role="group" aria-label="Filtrar pedidos">
+          <button type="button" aria-pressed={onlyMine} onClick={() => setOnlyMine(true)}>
+            Os meus
+          </button>
+          <button type="button" aria-pressed={!onlyMine} onClick={() => setOnlyMine(false)}>
+            Todos
+          </button>
+        </div>
+      )}
       {items.length === 0 ? (
         <div className="state">
           <p>Ainda não há pedidos.</p>
         </div>
       ) : visible.length === 0 ? (
         <div className="state">
-          <p>Nada encontrado para “{query.trim()}”</p>
-          <p className="muted">Tente outros termos ou remova os filtros.</p>
-          <button type="button" onClick={() => onQuery('')}>
-            Limpar filtros
-          </button>
+          {query.trim() ? (
+            <>
+              <p>Nada encontrado para “{query.trim()}”</p>
+              <p className="muted">Tente outros termos ou remova os filtros.</p>
+              <button type="button" onClick={() => onQuery?.('')}>
+                Limpar filtros
+              </button>
+            </>
+          ) : (
+            <>
+              <p>Ainda não tem pedidos atribuídos.</p>
+              <button type="button" onClick={() => setOnlyMine(false)}>
+                Ver todos
+              </button>
+            </>
+          )}
         </div>
       ) : (
         <ul className="rows">

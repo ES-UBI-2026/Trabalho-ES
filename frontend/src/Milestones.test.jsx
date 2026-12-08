@@ -176,3 +176,48 @@ test('largar o cartão na coluna onde já está não chama a API', async () => {
 
   expect(assignToMilestone).not.toHaveBeenCalled();
 });
+
+test('I-32: editar uma milestone atualiza título e data e recarrega a lista', async () => {
+  const user = userEvent.setup();
+  const updateMilestone = vi.fn().mockResolvedValue({ status: 200, body: milestone({ title: 'Release 2.0', releaseDate: '2027-03-01' }) });
+  const api = apiWith([milestone()], [], { updateMilestone });
+  render(<Milestones api={api} />);
+
+  await user.click(await screen.findByRole('button', { name: 'Editar Release 1.2' }));
+  const form = within(screen.getByRole('form', { name: 'Editar Release 1.2' }));
+  const titleInput = form.getByLabelText('Título');
+  const dateInput = form.getByLabelText('Data de release');
+  expect(titleInput.value).toBe('Release 1.2');
+  expect(dateInput.value).toBe('2026-12-15');
+
+  await user.clear(titleInput);
+  await user.type(titleInput, 'Release 2.0');
+  await user.clear(dateInput);
+  await user.type(dateInput, '2027-03-01');
+  await user.click(form.getByRole('button', { name: 'Guardar' }));
+
+  expect(updateMilestone).toHaveBeenCalledWith('m1', { title: 'Release 2.0', releaseDate: '2027-03-01' });
+  expect(api.listMilestones).toHaveBeenCalledTimes(2);
+});
+
+test('I-32: apagar uma milestone vazia funciona e com pedidos mostra o aviso do servidor', async () => {
+  const user = userEvent.setup();
+  const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
+  try {
+    const deleteMilestone = vi
+      .fn()
+      .mockResolvedValueOnce({ status: 409, body: { error: 'INVALID_STATE', message: 'Esta milestone tem pedidos associados: retire-os primeiro' } })
+      .mockResolvedValueOnce({ status: 204, body: null });
+    const api = apiWith([milestone()], [], { deleteMilestone });
+    render(<Milestones api={api} />);
+
+    await user.click(await screen.findByRole('button', { name: 'Apagar Release 1.2' }));
+    expect(await screen.findByText('Esta milestone tem pedidos associados: retire-os primeiro')).toBeTruthy();
+
+    await user.click(screen.getByRole('button', { name: 'Apagar Release 1.2' }));
+    expect(deleteMilestone).toHaveBeenCalledWith('m1');
+    expect(api.listMilestones).toHaveBeenCalledTimes(2);
+  } finally {
+    confirmSpy.mockRestore();
+  }
+});

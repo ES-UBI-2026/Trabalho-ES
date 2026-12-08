@@ -65,6 +65,19 @@ test('milestones: guarda, devolve a data como AAAA-MM-DD e ordena por data', { s
   assert.deepEqual(mine.map((m) => m.title), [`${PREFIX} Antes`, `${PREFIX} Depois`]);
 });
 
+test('I-32: milestones no Postgres: editar atualiza título e data, apagar remove', { skip }, async () => {
+  const m = createMilestone({ title: `${PREFIX} Editavel`, releaseDate: '2026-12-15' });
+  await milestones.add(m);
+
+  const updated = await milestones.update(m.id, { title: `${PREFIX} Editada`, releaseDate: '2027-03-10' });
+  assert.equal(updated.title, `${PREFIX} Editada`);
+  assert.equal(updated.releaseDate, '2027-03-10');
+  assert.equal((await milestones.findById(m.id)).title, `${PREFIX} Editada`);
+
+  await milestones.remove(m.id);
+  assert.equal(await milestones.findById(m.id), null);
+});
+
 test('setMilestone liga a funcionalidade à milestone', { skip }, async () => {
   const m = createMilestone({ title: `${PREFIX} Ligada`, releaseDate: '2026-12-15' });
   const f = newFeature('Ligada à milestone');

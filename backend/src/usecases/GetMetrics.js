@@ -1,4 +1,5 @@
 import { FeatureStatus } from '../domain/enums.js';
+import { sumEffort } from '../domain/Planning.js';
 
 const round1 = (n) => Math.round(n * 10) / 10;
 const hoursBetween = (from, to) => (from ? round1((new Date(to) - new Date(from)) / 3_600_000) : null);
@@ -54,7 +55,7 @@ export class GetMetrics {
           capacityPoints: t.capacityPoints,
           inProgress: mine.filter((f) => f.status === FeatureStatus.EM_DESENVOLVIMENTO).length,
           completed: mine.filter((f) => f.status === FeatureStatus.CONCLUIDA).length,
-          points: mine.reduce((sum, f) => sum + (f.effort ?? 0), 0),
+          points: sumEffort(mine),
         };
       });
 

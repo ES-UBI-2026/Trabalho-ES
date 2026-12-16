@@ -3,6 +3,20 @@ import { InvalidStateError, NotFoundError, ValidationError } from '../domain/err
 
 const ON_ROADMAP = [FeatureStatus.APROVADO, FeatureStatus.EM_DESENVOLVIMENTO, FeatureStatus.CONCLUIDA];
 
+// true se "from" depende de "to", direta ou indiretamente (pesquisa em profundidade pelas ligações).
+function dependsOn(edges, from, to) {
+  const seen = new Set();
+  const stack = [from];
+  while (stack.length) {
+    const current = stack.pop();
+    if (current === to) return true;
+    if (seen.has(current)) continue;
+    seen.add(current);
+    for (const e of edges) if (e.featureId === current) stack.push(e.dependsOnId);
+  }
+  return false;
+}
+
 // US4: dependências entre pedidos ("featureId depende de dependsOnId"), sem ciclos e só entre pedidos que não foram rejeitados.
 export class AddDependency {
   constructor(featureRepository) {
@@ -18,16 +32,7 @@ export class AddDependency {
       if (f.status === FeatureStatus.REJEITADO) throw new InvalidStateError('Um pedido rejeitado não entra nas dependências');
     }
     // Ciclo: se dependsOnId já depende (direta ou indiretamente) de featureId, a nova ligação fecharia um ciclo.
-    const edges = await this.repo.listDependencies();
-    const seen = new Set();
-    const stack = [dependsOnId];
-    while (stack.length) {
-      const current = stack.pop();
-      if (current === featureId) throw new InvalidStateError('Esta dependência criaria um ciclo');
-      if (seen.has(current)) continue;
-      seen.add(current);
-      for (const e of edges) if (e.featureId === current) stack.push(e.dependsOnId);
-    }
+    if (dependsOn(await this.repo.listDependencies(), dependsOnId, featureId)) throw new InvalidStateError('Esta dependência criaria um ciclo');
     await this.repo.addDependency(featureId, dependsOnId);
   }
 }

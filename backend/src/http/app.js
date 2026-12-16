@@ -64,10 +64,75 @@ import { isUuid } from '../domain/ids.js';
 const DEV_USER = /^[a-z0-9_-]{1,30}$/i;
 const COMMENTERS = [Role.SOFTWARE_DEVELOPER, Role.PRODUCT_OWNER, Role.SCRUM_MASTER];
 
+const MINUTE_MS = 60_000;
+const HOUR_MS = 60 * MINUTE_MS;
+const SESSION_HOURS = 8;
+
+// Tentativas de entrada por IP e email (15 minutos), por IP (15 minutos), contas novas por IP (1 hora) e recuperação da palavra-passe.
+const DEFAULT_RATE_LIMITS = {
+  login: { windowMs: 15 * MINUTE_MS, max: 10 },
+  loginIp: { windowMs: 15 * MINUTE_MS, max: 60 },
+  register: { windowMs: HOUR_MS, max: 10 },
+  recovery: { windowMs: 15 * MINUTE_MS, max: 5 },
+};
+
+// Chave dos limites que contam por IP e por email (o email em minúsculas, para "Ana@x.pt" e "ana@x.pt" contarem juntos).
+const byIpAndEmail = (req) => `${req.ip}|${String(req.body?.email ?? '').toLowerCase()}`;
+
 const uuidParam = (value) => {
   if (!isUuid(value)) throw new NotFoundError();
   return value;
 };
+
+// Filtro opcional na query: um valor que não é UUID é ignorado (como se não viesse).
+const optionalUuid = (value) => (isUuid(value) ? value : undefined);
+
+// Ids que vêm no corpo ou na query: junta todos os inválidos num só ValidationError (400).
+// messages: { campo: mensagem }; com optional, um campo que não vem (undefined) não é erro.
+function assertUuids(values, messages, { optional = false } = {}) {
+  const fields = {};
+  for (const [name, message] of Object.entries(messages)) {
+    const value = values?.[name];
+    if (optional && value === undefined) continue;
+    if (!isUuid(value)) fields[name] = message;
+  }
+  if (Object.keys(fields).length) throw new ValidationError(fields);
+}
+
+// Cada erro do domínio e a resposta HTTP que lhe corresponde.
+const DOMAIN_ERROR_RESPONSES = [
+  [ValidationError, 400, (err) => ({ error: 'VALIDATION', fields: err.fields })],
+  [DuplicateError, 409, (err) => ({ error: 'DUPLICATE', duplicates: err.duplicates })],
+  [InvalidStateError, 409, (err) => ({ error: 'INVALID_STATE', message: err.message })],
+  [EmailTakenError, 409, (err) => ({ error: 'EMAIL_TAKEN', message: err.message })],
+  [InvalidResetTokenError, 400, (err) => ({ error: 'INVALID_TOKEN', message: err.message })],
+  [InvalidCredentialsError, 401, (err) => ({ error: 'INVALID_CREDENTIALS', message: err.message })],
+  [ForbiddenError, 403, (err) => ({ error: 'FORBIDDEN', message: err.message })],
+  [CapacityExceededError, 409, (err) => ({ error: 'CAPACITY_EXCEEDED', message: err.message, used: err.used, capacity: err.capacity, needed: err.needed })],
+  [NotFoundError, 404, () => ({ error: 'NOT_FOUND' })],
+];
+
+// Erros do Express (corpo do pedido) pelo campo "type".
+const BODY_ERROR_RESPONSES = {
+  'entity.parse.failed': [400, { error: 'BAD_JSON' }],
+  'entity.too.large': [413, { error: 'VALIDATION', fields: { attachment: 'máximo 2 MB' } }],
+};
+
+// PostgreSQL (I-13): os ids de utilizador são UUID com chave estrangeira para users(id). Um id que não é UUID (22P02)
+// ou que não é de uma conta (23503) vem de um token sem conta (os de desenvolvimento, "dev-po"): é recusado, não é um 500.
+const UNKNOWN_USER_CODES = new Set(['22P02', '23503']);
+
+// A resposta HTTP de um erro conhecido ({ status, body }), ou null se for inesperado (500).
+function toHttpError(err) {
+  const known = DOMAIN_ERROR_RESPONSES.find(([type]) => err instanceof type);
+  if (known) return { status: known[1], body: known[2](err) };
+  if (Object.hasOwn(BODY_ERROR_RESPONSES, err.type ?? '')) {
+    const [status, body] = BODY_ERROR_RESPONSES[err.type];
+    return { status, body };
+  }
+  if (UNKNOWN_USER_CODES.has(err.code)) return { status: 409, body: { error: 'UNKNOWN_USER', message: 'Esta sessão não corresponde a uma conta.' } };
+  return null;
+}
 
 // enableDevTokens: atalho só para desenvolvimento e testes (o login real está em /api/auth); nunca ligar em produção.
 export function createApp({
@@ -89,9 +154,8 @@ export function createApp({
   enableDevTokens = false,
   secureCookies = false, // true só com HTTPS (produção)
   allowUnrevocableTokens = false, // só para testes: aceita tokens sem identificador
-  // Tentativas de entrada por IP e email (15 minutos) e contas novas por IP (1 hora).
   trustProxy = false, // número de proxies à frente da API (para o IP certo nos limites); 0/false se não há
-  rateLimits = { login: { windowMs: 15 * 60_000, max: 10 }, loginIp: { windowMs: 15 * 60_000, max: 60 }, register: { windowMs: 60 * 60_000, max: 10 }, recovery: { windowMs: 15 * 60_000, max: 5 } },
+  rateLimits = DEFAULT_RATE_LIMITS,
 }) {
   const app = express();
   app.disable('x-powered-by');
@@ -115,23 +179,22 @@ export function createApp({
   app.use((req, res, next) => (req.method === 'POST' && req.path === '/api/features' ? next() : smallJson(req, res, next)));
 
   const auth = authenticate(jwtSecret, revokedTokenRepository, { allowUnrevocable: allowUnrevocableTokens, users: userRepository });
-  const limitLogin = rateLimit({ ...rateLimits.login, key: (req) => `${req.ip}|${String(req.body?.email ?? '').toLowerCase()}` });
+  const limitLogin = rateLimit({ ...rateLimits.login, key: byIpAndEmail });
   // Tentar muitos emails diferentes a partir do mesmo IP também tem limite.
-  const limitLoginIp = rateLimit(rateLimits.loginIp ?? { windowMs: 15 * 60_000, max: 60 });
+  const limitLoginIp = rateLimit(rateLimits.loginIp ?? DEFAULT_RATE_LIMITS.loginIp);
   const limitRegister = rateLimit(rateLimits.register);
   // Recuperar a palavra-passe: poucos pedidos por IP e email (evita encher a caixa de alguém), e poucas tentativas de adivinhar a ligação.
-  const recovery = rateLimits.recovery ?? { windowMs: 15 * 60_000, max: 5 };
-  const limitForgot = rateLimit({ ...recovery, key: (req) => `${req.ip}|${String(req.body?.email ?? '').toLowerCase()}` });
+  const recovery = rateLimits.recovery ?? DEFAULT_RATE_LIMITS.recovery;
+  const limitForgot = rateLimit({ ...recovery, key: byIpAndEmail });
   const limitReset = rateLimit({ ...recovery, max: recovery.max * 2 });
   const registerUser = new RegisterUser(userRepository, passwordHasher);
   const loginUser = new LoginUser(userRepository, passwordHasher);
-  const SESSION_HOURS = 8;
   // SameSite=Strict: o browser não envia o cookie em pedidos vindos de outros sites (CSRF).
   const cookie = { httpOnly: true, sameSite: 'strict', secure: secureCookies, path: '/api' };
   // O token nunca vai no corpo da resposta. Sem "Manter sessão iniciada", o cookie acaba quando o browser fecha.
   const startSession = (res, user, remember) => {
     const token = jwt.sign({ sub: user.id, role: user.role, name: user.name }, jwtSecret, { algorithm: 'HS256', expiresIn: `${SESSION_HOURS}h`, jwtid: randomUUID() });
-    res.cookie(SESSION_COOKIE, token, remember === true ? { ...cookie, maxAge: SESSION_HOURS * 3600 * 1000 } : cookie);
+    res.cookie(SESSION_COOKIE, token, remember === true ? { ...cookie, maxAge: SESSION_HOURS * HOUR_MS } : cookie);
     return { user };
   };
   const listFeatures = new ListFeatures(featureRepository, attachmentRepository);
@@ -295,10 +358,7 @@ export function createApp({
   // UC6 / US6: as métricas do Dashboard (pedidos, decisões, releases, roadmap, Lead e Cycle Time, carga), só para o Scrum Master.
   app.get('/api/metrics', auth, requireRole(Role.SCRUM_MASTER), async (req, res) => {
     const { teamId, sprintId } = req.query;
-    const fields = {};
-    if (teamId !== undefined && !isUuid(teamId)) fields.teamId = 'inválida';
-    if (sprintId !== undefined && !isUuid(sprintId)) fields.sprintId = 'inválido';
-    if (Object.keys(fields).length) throw new ValidationError(fields);
+    assertUuids(req.query, { teamId: 'inválida', sprintId: 'inválido' }, { optional: true });
     res.json(await getMetrics.execute({ teamId, sprintId }));
   });
 
@@ -329,7 +389,7 @@ export function createApp({
   app.post('/api/milestones/:id/features', auth, requireRole(Role.PRODUCT_OWNER), async (req, res) => {
     const milestoneId = uuidParam(req.params.id);
     const featureId = req.body?.featureId;
-    if (!isUuid(featureId)) throw new ValidationError({ featureId: 'inválido' });
+    assertUuids(req.body, { featureId: 'inválido' });
     res.json(await assignToMilestone.execute({ milestoneId, featureId }));
   });
 
@@ -354,8 +414,7 @@ export function createApp({
   });
 
   // US3: sprints, equipas e atribuição (a PO planeia; a equipa consulta).
-  const STAFF = STAFF_ROLES;
-  app.get('/api/sprints', auth, requireRole(...STAFF), async (req, res) => {
+  app.get('/api/sprints', auth, requireRole(...STAFF_ROLES), async (req, res) => {
     res.json(await listSprints.execute());
   });
   app.post('/api/sprints', auth, requireRole(Role.PRODUCT_OWNER), async (req, res) => {
@@ -375,8 +434,8 @@ export function createApp({
     await deleteTeam.execute({ id: uuidParam(req.params.id) });
     res.status(204).end();
   });
-  app.get('/api/teams', auth, requireRole(...STAFF), async (req, res) => {
-    res.json(await listTeams.execute({ sprintId: isUuid(req.query.sprintId) ? req.query.sprintId : undefined }));
+  app.get('/api/teams', auth, requireRole(...STAFF_ROLES), async (req, res) => {
+    res.json(await listTeams.execute({ sprintId: optionalUuid(req.query.sprintId) }));
   });
   app.post('/api/teams', auth, requireRole(Role.PRODUCT_OWNER), async (req, res) => {
     res.status(201).json(await createTeam.execute(req.body));
@@ -386,10 +445,7 @@ export function createApp({
   });
   app.post('/api/features/:id/assignment', auth, requireRole(Role.PRODUCT_OWNER), async (req, res) => {
     const { teamId, sprintId, assigneeId } = req.body ?? {};
-    const fields = {};
-    if (!isUuid(teamId)) fields.teamId = 'obrigatória';
-    if (!isUuid(sprintId)) fields.sprintId = 'obrigatório';
-    if (Object.keys(fields).length) throw new ValidationError(fields);
+    assertUuids(req.body, { teamId: 'obrigatória', sprintId: 'obrigatório' });
     res.json(await assignToTeam.execute({ featureId: uuidParam(req.params.id), teamId, sprintId, assigneeId: assigneeId ?? null }));
   });
 
@@ -410,17 +466,17 @@ export function createApp({
   });
 
   // A equipa: nomes para o "@" nos comentários e o perfil de quem é mencionado.
-  app.get('/api/users', auth, requireRole(...STAFF), async (req, res) => {
+  app.get('/api/users', auth, requireRole(...STAFF_ROLES), async (req, res) => {
     res.json(await listPeople.execute());
   });
-  app.get('/api/users/:id', auth, requireRole(...STAFF), async (req, res) => {
+  app.get('/api/users/:id', auth, requireRole(...STAFF_ROLES), async (req, res) => {
     res.json(await getPerson.execute({ id: uuidParam(req.params.id) }));
   });
 
   // US4: dependências e Roadmap (a PO e os developers ligam os pedidos; a equipa consulta).
   app.post('/api/features/:id/dependencies', auth, requireRole(Role.PRODUCT_OWNER, Role.SOFTWARE_DEVELOPER), async (req, res) => {
     const dependsOnId = req.body?.dependsOnId;
-    if (!isUuid(dependsOnId)) throw new ValidationError({ dependsOnId: 'obrigatório' });
+    assertUuids(req.body, { dependsOnId: 'obrigatório' });
     await addDependency.execute({ featureId: uuidParam(req.params.id), dependsOnId });
     res.status(201).json({ featureId: req.params.id, dependsOnId });
   });
@@ -428,15 +484,15 @@ export function createApp({
     await removeDependency.execute({ featureId: uuidParam(req.params.id), dependsOnId: uuidParam(req.params.dependsOnId) });
     res.status(204).end();
   });
-  app.get('/api/roadmap', auth, requireRole(...STAFF), async (req, res) => {
-    res.json(await getRoadmap.execute({ sprintId: isUuid(req.query.sprintId) ? req.query.sprintId : undefined }));
+  app.get('/api/roadmap', auth, requireRole(...STAFF_ROLES), async (req, res) => {
+    res.json(await getRoadmap.execute({ sprintId: optionalUuid(req.query.sprintId) }));
   });
 
   // Notificações do próprio utilizador.
-  app.get('/api/notifications', auth, requireRole(...STAFF, Role.CUSTOMER), async (req, res) => {
+  app.get('/api/notifications', auth, requireRole(...STAFF_ROLES, Role.CUSTOMER), async (req, res) => {
     res.json(await listNotifications.execute({ userId: req.user.sub }));
   });
-  app.post('/api/notifications/:id/read', auth, requireRole(...STAFF, Role.CUSTOMER), async (req, res) => {
+  app.post('/api/notifications/:id/read', auth, requireRole(...STAFF_ROLES, Role.CUSTOMER), async (req, res) => {
     await markNotificationRead.execute({ id: uuidParam(req.params.id), userId: req.user.sub });
     res.status(204).end();
   });
@@ -455,7 +511,7 @@ export function createApp({
       if (!Object.values(Role).includes(role)) return res.status(400).json({ error: 'ROLE_INVALID' });
       if (user !== undefined && !DEV_USER.test(user)) return res.status(400).json({ error: 'USER_INVALID' });
       const sub = `dev-${user ?? role.toLowerCase()}`;
-      res.json({ token: jwt.sign({ sub, role }, jwtSecret, { algorithm: 'HS256', expiresIn: '8h', jwtid: randomUUID() }), sub, role });
+      res.json({ token: jwt.sign({ sub, role }, jwtSecret, { algorithm: 'HS256', expiresIn: `${SESSION_HOURS}h`, jwtid: randomUUID() }), sub, role });
     });
   }
 
@@ -464,22 +520,8 @@ export function createApp({
 
   // eslint-disable-next-line no-unused-vars
   app.use((err, req, res, next) => {
-    if (err instanceof ValidationError) return res.status(400).json({ error: 'VALIDATION', fields: err.fields });
-    if (err instanceof DuplicateError) return res.status(409).json({ error: 'DUPLICATE', duplicates: err.duplicates });
-    if (err instanceof InvalidStateError) return res.status(409).json({ error: 'INVALID_STATE', message: err.message });
-    if (err instanceof EmailTakenError) return res.status(409).json({ error: 'EMAIL_TAKEN', message: err.message });
-    if (err instanceof InvalidResetTokenError) return res.status(400).json({ error: 'INVALID_TOKEN', message: err.message });
-    if (err instanceof InvalidCredentialsError) return res.status(401).json({ error: 'INVALID_CREDENTIALS', message: err.message });
-    if (err instanceof ForbiddenError) return res.status(403).json({ error: 'FORBIDDEN', message: err.message });
-    if (err instanceof CapacityExceededError) {
-      return res.status(409).json({ error: 'CAPACITY_EXCEEDED', message: err.message, used: err.used, capacity: err.capacity, needed: err.needed });
-    }
-    if (err instanceof NotFoundError) return res.status(404).json({ error: 'NOT_FOUND' });
-    if (err.type === 'entity.parse.failed') return res.status(400).json({ error: 'BAD_JSON' });
-    if (err.type === 'entity.too.large') return res.status(413).json({ error: 'VALIDATION', fields: { attachment: 'máximo 2 MB' } });
-    // PostgreSQL (I-13): os ids de utilizador são UUID com chave estrangeira para users(id). Um id que não é UUID (22P02)
-    // ou que não é de uma conta (23503) vem de um token sem conta (os de desenvolvimento, "dev-po"): é recusado, não é um 500.
-    if (err.code === '22P02' || err.code === '23503') return res.status(409).json({ error: 'UNKNOWN_USER', message: 'Esta sessão não corresponde a uma conta.' });
+    const response = toHttpError(err);
+    if (response) return res.status(response.status).json(response.body);
     console.error(err);
     res.status(500).json({ error: 'INTERNAL' });
   });

@@ -1,4 +1,4 @@
-import { createFeatureRequest, normalizeTitle } from '../domain/FeatureRequest.js';
+import { createFeatureRequest, findDuplicateTitles } from '../domain/FeatureRequest.js';
 import { DuplicateError } from '../domain/errors.js';
 import { createAttachment } from '../domain/Attachment.js';
 
@@ -19,11 +19,8 @@ export class SubmitFeature {
     if (attachment && !this.attachments) throw new Error('SubmitFeature sem repositório de anexos');
 
     if (!confirmDuplicate) {
-      const key = normalizeTitle(feature.title);
-      const duplicates = (await this.repo.list()).filter((f) => normalizeTitle(f.title) === key);
-      if (duplicates.length) {
-        throw new DuplicateError(duplicates.map(({ id, title }) => ({ id, title })));
-      }
+      const duplicates = findDuplicateTitles(await this.repo.list(), feature.title);
+      if (duplicates.length) throw new DuplicateError(duplicates);
     }
 
     await this.repo.add(feature);

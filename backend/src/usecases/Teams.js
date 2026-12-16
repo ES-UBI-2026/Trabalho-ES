@@ -1,6 +1,6 @@
 import { Role } from '../domain/enums.js';
 import { InvalidStateError, NotFoundError, ValidationError } from '../domain/errors.js';
-import { createSprint, createTeam } from '../domain/Planning.js';
+import { createSprint, createTeam, sumEffort } from '../domain/Planning.js';
 import { isUuid } from '../domain/ids.js';
 
 async function ensureDevelopers(users, memberIds) {
@@ -64,9 +64,7 @@ export class ListTeams {
         const u = await this.users.findById(id);
         if (u) members.push({ id: u.id, name: u.name });
       }
-      const usedPoints = sprintId
-        ? features.filter((f) => f.teamId === team.id && f.sprintId === sprintId).reduce((sum, f) => sum + (f.effort ?? 0), 0)
-        : 0;
+      const usedPoints = sprintId ? sumEffort(features.filter((f) => f.teamId === team.id && f.sprintId === sprintId)) : 0;
       result.push({ id: team.id, name: team.name, capacityPoints: team.capacityPoints, members, usedPoints });
     }
     return result;
@@ -131,9 +129,8 @@ export class UpdateTeam {
     if (current.memberIds.some((m) => !memberIds.includes(m) && mine.some((f) => f.assigneeId === m))) {
       throw new InvalidStateError('Um developer que sai da equipa ainda tem pedidos atribuídos: desatribua-os primeiro');
     }
-    const usedBySprint = new Map();
-    for (const f of mine) if (f.sprintId) usedBySprint.set(f.sprintId, (usedBySprint.get(f.sprintId) ?? 0) + (f.effort ?? 0));
-    const mostUsed = Math.max(0, ...usedBySprint.values());
+    const sprintIds = new Set(mine.map((f) => f.sprintId).filter(Boolean));
+    const mostUsed = Math.max(0, ...[...sprintIds].map((sprintId) => sumEffort(mine.filter((f) => f.sprintId === sprintId))));
     if (capacityPoints < mostUsed) throw new InvalidStateError(`A capacidade não pode ser inferior aos ${mostUsed} pontos que a equipa já tem num sprint`);
 
     const team = { ...current, name, capacityPoints, memberIds };

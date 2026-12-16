@@ -1,5 +1,7 @@
 import { FeatureStatus } from '../domain/enums.js';
 import { CapacityExceededError, InvalidStateError, NotFoundError, ValidationError } from '../domain/errors.js';
+import { sumEffort } from '../domain/Planning.js';
+import { hasEstimates } from '../domain/priorityScore.js';
 
 // shortcut: a fila é por processo; com várias instâncias da API a capacidade teria de ser verificada na base de dados.
 const queues = new Map();
@@ -41,10 +43,10 @@ export class AssignFeatureToTeam {
     if (assigneeId && !team.memberIds.includes(assigneeId)) throw new ValidationError({ assigneeId: 'não pertence à equipa' });
 
     // O pedido que ainda não foi priorizado não tem esforço: usa-se a estimativa, como na priorização por IA.
-    const estimate = feature.effort != null && feature.impact != null ? feature : await this.estimator.estimate(feature);
+    const estimate = hasEstimates(feature) ? feature : await this.estimator.estimate(feature);
     const effort = feature.effort ?? estimate.effort;
     const impact = feature.impact ?? estimate.impact;
-    const used = (await this.features.list()).filter((f) => f.teamId === teamId && f.sprintId === sprintId).reduce((sum, f) => sum + (f.effort ?? 0), 0);
+    const used = sumEffort((await this.features.list()).filter((f) => f.teamId === teamId && f.sprintId === sprintId));
     if (used + effort > team.capacityPoints) throw new CapacityExceededError({ teamName: team.name, used, capacity: team.capacityPoints, needed: effort });
 
     const assigned = await this.features.assignFeature(featureId, { teamId, sprintId, assigneeId, effort, impact }, FeatureStatus.APROVADO);

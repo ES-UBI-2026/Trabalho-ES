@@ -32,6 +32,9 @@ export function createSprint({ name, startsOn, endsOn }, now = new Date()) {
   return { id: randomUUID(), name: n, startsOn, endsOn, createdAt: now };
 }
 
+// Pontos que um conjunto de pedidos ocupa (soma do esforço; um pedido sem esforço conta 0).
+export const sumEffort = (features) => features.reduce((sum, f) => sum + (f.effort ?? 0), 0);
+
 // Notificação de um utilizador (Notification Service). readAt é null enquanto não for lida.
 export function createNotification({ userId, featureId = null, message }, now = new Date()) {
   return { id: randomUUID(), userId, featureId, message, createdAt: now, readAt: null };

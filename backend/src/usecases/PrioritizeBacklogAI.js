@@ -1,9 +1,8 @@
 import { FeatureStatus } from '../domain/enums.js';
-import { calculatePriorityScore } from '../domain/priorityScore.js';
+import { calculatePriorityScore, hasEstimates } from '../domain/priorityScore.js';
 
 const PENDING = [FeatureStatus.EM_ANALISE, FeatureStatus.APROVADO];
 const isPending = (feature) => PENDING.includes(feature.status);
-const hasEstimates = ({ effort, impact }) => effort != null && impact != null;
 const byScoreDesc = (a, b) => b.priorityScore - a.priorityScore;
 const toScoreUpdate = ({ id, effort, impact, priorityScore }) => ({ id, effort, impact, priorityScore });
 

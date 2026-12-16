@@ -129,3 +129,7 @@ const { items, setItems, error, reload } = useFeatures(api);
 Comandos: `TEST_DATABASE_URL=... npm test` na pasta `backend`, e `npm test` na pasta `frontend`.
 
 **Não feito:** não corremos ESLint nem SonarQube (os slides T09 referem-nos como ferramentas de deteção de *code smells*).
+
+## Sprint 5
+
+A segunda ronda (dez code smells no backend, com as técnicas, os nomes das variáveis e o código antes e depois) está em [refactoring_sprint5.pdf](refactoring_sprint5.pdf).

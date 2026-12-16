@@ -58,11 +58,13 @@ export function createFeatureRequest(
 // I-04: editar um pedido valida os campos novos com as mesmas regras da submissão e ignora campos fora do formulário.
 export function editFeatureRequest(feature, changes = {}) {
   const input = changes ?? {};
+  // O valor novo, se veio na edição; senão o que o pedido já tinha.
+  const newOrCurrent = (field, current = feature[field]) => (Object.hasOwn(input, field) && input[field] !== undefined ? input[field] : current);
   return validateFeatureFields({
-    title: Object.hasOwn(input, 'title') && input.title !== undefined ? input.title : feature.title,
-    description: Object.hasOwn(input, 'description') && input.description !== undefined ? input.description : feature.description,
-    category: Object.hasOwn(input, 'category') && input.category !== undefined ? input.category : feature.category,
-    tags: Object.hasOwn(input, 'tags') && input.tags !== undefined ? input.tags : (feature.tags ?? []),
+    title: newOrCurrent('title'),
+    description: newOrCurrent('description'),
+    category: newOrCurrent('category'),
+    tags: newOrCurrent('tags', feature.tags ?? []),
   });
 }
 
@@ -74,3 +76,9 @@ export const normalizeTitle = (s) =>
     .toLowerCase()
     .replace(/\s+/g, ' ')
     .trim();
+
+// US2 CA3: os pedidos com o mesmo título (depois de normalizado), menos o ignoreId (o próprio pedido, ao editar).
+export function findDuplicateTitles(features, title, { ignoreId = null } = {}) {
+  const key = normalizeTitle(title);
+  return features.filter((f) => f.id !== ignoreId && normalizeTitle(f.title) === key).map(({ id, title }) => ({ id, title }));
+}
